@@ -12,9 +12,9 @@
     saveData: (data) => invoke('data_save', { data }),
     getPrefs: () => invoke('prefs_get'),
     setPrefs: (patch) => invoke('prefs_set', { patch }),
-    exportTxt: (filename, content) => invoke('file_export_txt', { filename, content }),
-    exportBackup: (data) => invoke('file_export_backup', { data }),
-    decryptText: (text) => invoke('file_decrypt_text', { text }),
+    exportTxt: (filename, content, password) => invoke('file_export_txt', { filename, content, password }),
+    exportBackup: (data, password) => invoke('file_export_backup', { data, password }),
+    decryptText: (text, password) => invoke('file_decrypt_text', { text, password }),
     getCryptoStatus: () => invoke('crypto_status'),
     openDataDir: () => invoke('open_data_dir'),
     onWindowHidden: (cb) => {

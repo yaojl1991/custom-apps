@@ -157,7 +157,7 @@
      不滚动），滚动交给卡片自己。 */
   .editor-scroll{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;padding:16px 36px 40px}
   .editor-scroll .field{flex:1;min-height:0;display:flex;flex-direction:column;margin-bottom:0}
-  .editor-empty{margin:auto;text-align:center;color:var(--muted);padding:40px 20px}
+  .editor-empty{margin:auto;text-align:center;color:var(--muted);padding:40px 20px;width:100%}
   .editor-empty strong{display:block;color:var(--ink);font-size:17px;margin-bottom:5px}
   .type-ic{
     width:30px;height:30px;border-radius:9px;background:var(--chip);color:var(--ink);
@@ -294,10 +294,10 @@
   .pill.lock-pill{gap:6px;padding:0 12px}
   .trash-entry{
     display:flex;align-items:center;gap:8px;margin-top:12px;padding:9px 12px;border-radius:12px;
-    border:1px dashed var(--line);color:var(--muted);cursor:pointer;font-size:13.5px;user-select:none;
+    color:var(--muted);cursor:pointer;font-size:13.5px;user-select:none;transition:background .15s,color .15s;
   }
-  .trash-entry:hover{background:var(--card);color:var(--ink)}
-  .trash-entry.active{background:var(--card);color:var(--ink);border-style:solid;border-color:var(--accent);font-weight:600}
+  .trash-entry:hover{background:var(--card-hover);color:var(--ink)}
+  .trash-entry.active{background:var(--chip);color:var(--ink);font-weight:700}
   .trash-entry .count{margin-left:auto;font-size:12px;opacity:.8}
   .trash-list{display:flex;flex-direction:column;gap:10px;padding:4px 0 24px}
   .trash-item{

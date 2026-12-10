@@ -149,7 +149,17 @@ fn data_save(state: State<'_, AppState>, data: StoreData) -> Value {
 }
 
 #[tauri::command]
-fn file_decrypt_text(state: State<'_, AppState>, text: String) -> Value {
+fn file_decrypt_text(state: State<'_, AppState>, text: String, password: Option<String>) -> Value {
+    if text.starts_with(crypto::ENVELOPE_PWD) {
+        let pwd = password.unwrap_or_default();
+        if pwd.is_empty() {
+            return json!({ "ok": false, "error": "password-required" });
+        }
+        return match crypto::decrypt_with_password(&text, &pwd) {
+            Ok(out) => json!({ "ok": true, "text": out }),
+            Err(e) => json!({ "ok": false, "error": e }),
+        };
+    }
     match state.store.crypto.decrypt(&text) {
         Ok(out) => json!({ "ok": true, "text": out }),
         Err(_) => json!({ "ok": false, "error": "decrypt-failed" }),
@@ -171,29 +181,37 @@ fn save_with_dialog(default_name: &str, content: &str) -> Value {
 
 #[tauri::command]
 fn file_export_txt(
-    state: State<'_, AppState>,
     filename: Option<String>,
     content: Option<String>,
+    password: Option<String>,
 ) -> Value {
     let plain = content.unwrap_or_default();
-    let cipher = match state.store.crypto.encrypt(&plain) {
-        Ok(c) => c,
-        Err(_) => return json!({ "saved": false, "error": "encryption-unavailable" }),
+    let out = if let Some(pwd) = password.filter(|s| !s.is_empty()) {
+        match crypto::encrypt_with_password(&plain, &pwd) {
+            Ok(c) => c,
+            Err(_) => return json!({ "saved": false, "error": "encrypt-failed" }),
+        }
+    } else {
+        plain
     };
     let name = filename
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| "文件.txt".to_string());
-    save_with_dialog(&name, &cipher)
+    save_with_dialog(&name, &out)
 }
 
 #[tauri::command]
-fn file_export_backup(state: State<'_, AppState>, data: Value) -> Value {
+fn file_export_backup(data: Value, password: Option<String>) -> Value {
     let pretty = serde_json::to_string_pretty(&data).unwrap_or_else(|_| "{}".to_string());
-    let cipher = match state.store.crypto.encrypt(&pretty) {
-        Ok(c) => c,
-        Err(_) => return json!({ "saved": false, "error": "encryption-unavailable" }),
+    let out = if let Some(pwd) = password.filter(|s| !s.is_empty()) {
+        match crypto::encrypt_with_password(&pretty, &pwd) {
+            Ok(c) => c,
+            Err(_) => return json!({ "saved": false, "error": "encrypt-failed" }),
+        }
+    } else {
+        pretty
     };
-    save_with_dialog("文件管理器备份.json", &cipher)
+    save_with_dialog("文件管理器备份.json", &out)
 }
 
 fn show_main_window(app: &tauri::AppHandle) {

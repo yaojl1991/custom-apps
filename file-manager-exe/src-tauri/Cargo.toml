@@ -1,6 +1,6 @@
 [package]
 name = "file-manager"
-version = "0.0.1"
+version = "0.0.2"
 description = "文件管理器：左目录树、右整文件内容，本地 txt 配置/域名/账号密码统一管理"
 edition = "2021"
 
@@ -16,6 +16,7 @@ base64 = "0.22"
 rfd = "0.15"
 aes-gcm = "0.10"
 rand = "0.8"
+sha2 = "0.10"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "json"] }
 
 [target.'cfg(windows)'.dependencies]

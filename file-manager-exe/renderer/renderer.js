@@ -292,10 +292,28 @@
       // 导入先解密：导出的加密 txt / 加密备份在这里自动解密；
       // 旧版明文文件直接返回原文；不是本机加密的文件会报错提示，不丢数据
       if(window.fileManager && window.fileManager.decryptText){
-        window.fileManager.decryptText(raw).then(function(r){
-          if(r && r.ok === false){ toast("文件无法解密：不是本机加密的文件"); return; }
-          importText(r ? r.text : raw, file);
-        }).catch(function(){ toast("文件无法解密：不是本机加密的文件"); });
+        var tryDecrypt = function(pwd){
+          window.fileManager.decryptText(raw, pwd).then(function(r){
+            if(r && r.ok === false){
+              if(r.error === "password-required" || r.error === "wrong-password"){
+                openBackupPwdModal(
+                  r.error === "wrong-password" ? "口令不正确，请重试" : "输入备份口令",
+                  "该文件使用口令加密，请输入导出时设置的口令。",
+                  "请输入备份口令",
+                  function(inputPwd){
+                    if(!inputPwd){ toast("已取消导入"); return; }
+                    tryDecrypt(inputPwd);
+                  }
+                );
+                return;
+              }
+              toast("文件无法解密，请检查文件或密钥");
+              return;
+            }
+            importText(r ? r.text : raw, file);
+          }).catch(function(){ toast("文件无法解密"); });
+        };
+        tryDecrypt();
         return;
       }
       importText(raw, file);
@@ -316,9 +334,16 @@
               var isUncat = f.id === "f-uncat";
               var newId = isUncat ? "f-uncat" : uid("f-");
               if(f.id) idMap[f.id] = newId;
-              return { id:newId, name:String(f.name || "未命名目录"), system:!!f.system || isUncat };
+              return { id:newId, name:String(f.name || "未命名目录"), system:!!f.system || isUncat, locked:Boolean(f.locked) };
             });
-            if(!folderById("f-uncat")) folders.push({ id:"f-uncat", name:"未分类", system:true });
+            if(typeof data.lockHash === "string") lockHash = data.lockHash;
+            if(data.trash && typeof data.trash === "object"){
+              trash = {
+                folders: Array.isArray(data.trash.folders) ? data.trash.folders : [],
+                entries: Array.isArray(data.trash.entries) ? data.trash.entries : []
+              };
+            }
+            if(!folderById("f-uncat")) folders.push({ id:"f-uncat", name:"未分类", system:true, locked:false });
             entries = data.entries.map(function(e){
               e = e || {};
               var lines = [];
@@ -696,6 +721,7 @@
         if(renaming) cancelRename();
         closeCtxMenu();
         viewingTrash = true;
+        selectedFolderId = null;
         isEditing = false;
         renderTree();
         renderEditor();
@@ -911,13 +937,52 @@
     }
   }
 
-  /* 导出全部备份：顶栏按钮调用，逻辑与原来左栏底部的按钮完全一致 */
+  var backupPwdCb = null;
+  function closeBackupPwdModal(){
+    if($("backupPwdOverlay")) $("backupPwdOverlay").classList.remove("open");
+    backupPwdCb = null;
+  }
+  function openBackupPwdModal(title, desc, placeholder, cb){
+    backupPwdCb = cb;
+    $("backupPwdTitle").textContent = title;
+    $("backupPwdDesc").textContent = desc;
+    $("backupPwdInput").value = "";
+    $("backupPwdInput").placeholder = placeholder || "输入口令";
+    $("backupPwdOverlay").classList.add("open");
+    setTimeout(function(){ $("backupPwdInput").focus(); }, 30);
+  }
+  if($("backupPwdCancel")) $("backupPwdCancel").addEventListener("click", closeBackupPwdModal);
+  if($("backupPwdOverlay")){
+    $("backupPwdOverlay").addEventListener("click", function(ev){ if(ev.target === this) closeBackupPwdModal(); });
+    $("backupPwdOverlay").addEventListener("keydown", function(ev){
+      if(ev.key === "Enter"){ ev.preventDefault(); $("backupPwdOk").click(); }
+      else if(ev.key === "Escape"){ ev.preventDefault(); closeBackupPwdModal(); }
+    });
+  }
+  if($("backupPwdOk")){
+    $("backupPwdOk").addEventListener("click", function(){
+      var pwd = $("backupPwdInput").value;
+      var cb = backupPwdCb;
+      closeBackupPwdModal();
+      if(cb) cb(pwd);
+    });
+  }
+
+  /* 导出全部备份：弹窗设置备份口令（不绑定电脑，换电脑凭口令可恢复） */
   function exportAllBackup(){
     if(window.fileManager){
-      window.fileManager.exportBackup({ folders: folders, entries: entries, lockHash: lockHash, trash: trash }).then(function(r){
-        if(r && r.error) toast("加密不可用，导出已取消");
-        else toast(r && r.saved ? "备份已加密导出，下次用「导入」恢复" : "已取消导出");
-      }).catch(function(){ toast("导出失败"); });
+      openBackupPwdModal(
+        "导出备份",
+        "建议设置一个备份口令（AES-256 加密，换电脑导入时输入此口令即可恢复）；留空则导出明文 JSON。",
+        "备份口令（可留空）",
+        function(pwd){
+          window.fileManager.exportBackup({ folders: folders, entries: entries, lockHash: lockHash, trash: trash }, pwd).then(function(r){
+            if(r && r.error) toast("导出失败");
+            else if(r && r.saved) toast(pwd ? "备份已用口令加密导出，换电脑凭口令即可导入" : "备份已导出（明文 JSON）");
+            else toast("已取消导出");
+          }).catch(function(){ toast("导出失败"); });
+        }
+      );
     } else {
       var blob = new Blob([JSON.stringify({ folders:folders, entries:entries }, null, 2)], { type:"application/json;charset=utf-8" });
       var a = document.createElement("a");
@@ -1326,8 +1391,8 @@
   });
   document.addEventListener("keydown", function(ev){
     if((ev.ctrlKey || ev.metaKey) && (ev.key === "f" || ev.key === "F")){
-      if($("folderOverlay").classList.contains("open") || $("confirmOverlay").classList.contains("open") || ($("lockOverlay") && $("lockOverlay").classList.contains("open")) || ($("closeOverlay") && $("closeOverlay").classList.contains("open"))){
-        closeFolderModal(); closeConfirm(); closeLockModal(); if($("closeOverlay")) $("closeOverlay").classList.remove("open"); return;
+      if($("folderOverlay").classList.contains("open") || $("confirmOverlay").classList.contains("open") || ($("lockOverlay") && $("lockOverlay").classList.contains("open")) || ($("closeOverlay") && $("closeOverlay").classList.contains("open")) || ($("backupPwdOverlay") && $("backupPwdOverlay").classList.contains("open"))){
+        closeFolderModal(); closeConfirm(); closeLockModal(); if($("closeOverlay")) $("closeOverlay").classList.remove("open"); closeBackupPwdModal(); return;
       }
       ev.preventDefault();
       openFind();
@@ -1529,9 +1594,7 @@
       if(prefs && (prefs.closeAction === "tray" || prefs.closeAction === "quit")) closeActionPref = prefs.closeAction;
     }).catch(function(){});
     if(window.fileManager.getCryptoStatus){
-      window.fileManager.getCryptoStatus().then(function(s){
-        if(s && s.mode === "local-key") toast("本机系统加密不可用，已用本地密钥文件加密存储（安全性低于系统级加密）");
-      }).catch(function(){});
+      window.fileManager.getCryptoStatus().catch(function(){});
     }
     window.fileManager.getData().then(function(data){
       if(data && data.error){
