@@ -11,6 +11,22 @@
 <body>
 <h1 class="sr-only">文件管理器</h1>
 <div class="app">
+  <div class="win-titlebar" id="winTitlebar">
+    <div class="win-title-left" id="winDragArea">
+      <span class="win-title-text">FileManager - 文件管理器</span>
+    </div>
+    <div class="win-controls">
+      <button class="win-btn" id="winMin" type="button" title="最小化" aria-label="最小化">
+        <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+      </button>
+      <button class="win-btn" id="winMax" type="button" title="最大化 / 还原" aria-label="最大化">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.2" stroke="currentColor" stroke-width="1.2"/></svg>
+      </button>
+      <button class="win-btn win-close" id="winClose" type="button" title="关闭" aria-label="关闭">
+        <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </div>
   <header class="topbar">
     <div class="actions">
       <button class="pill primary" id="btnNewEntry" type="button"></button>

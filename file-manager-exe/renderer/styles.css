@@ -27,7 +27,22 @@
   svg{display:block;flex:none}
   .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
-  .app{height:100dvh;display:flex;flex-direction:column;padding:14px;gap:12px;width:100%;min-width:0}
+  .app{height:100dvh;display:flex;flex-direction:column;padding:6px 14px 14px;gap:10px;width:100%;min-width:0}
+
+  /* ---------- custom window titlebar (follows light/dark theme) ---------- */
+  .win-titlebar{
+    display:flex;align-items:center;justify-content:space-between;height:30px;flex:none;
+    user-select:none;-webkit-user-select:none;
+  }
+  .win-title-left{flex:1;height:100%;display:flex;align-items:center;padding-left:4px;cursor:default}
+  .win-title-text{font-size:12.5px;font-weight:600;color:var(--muted);letter-spacing:.01em}
+  .win-controls{display:flex;align-items:center;gap:4px}
+  .win-btn{
+    width:34px;height:26px;min-height:0;border-radius:8px;display:inline-flex;
+    align-items:center;justify-content:center;color:var(--muted);transition:background .12s,color .12s;
+  }
+  .win-btn:hover{background:var(--chip);color:var(--ink)}
+  .win-btn.win-close:hover{background:var(--danger);color:#fff}
 
   /* ---------- top bar ---------- */
   .topbar{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center}

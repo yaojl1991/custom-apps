@@ -35,4 +35,20 @@
     hideToTray: () => invoke('window_hide_to_tray'),
     quitApp: () => invoke('app_quit'),
   };
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const drag = document.getElementById('winDragArea');
+    if (drag) {
+      drag.addEventListener('mousedown', (e) => {
+        if (e.button === 0 && e.detail === 1) invoke('win_start_dragging').catch(() => {});
+      });
+      drag.addEventListener('dblclick', () => invoke('win_toggle_maximize').catch(() => {}));
+    }
+    const minBtn = document.getElementById('winMin');
+    const maxBtn = document.getElementById('winMax');
+    const closeBtn = document.getElementById('winClose');
+    if (minBtn) minBtn.addEventListener('click', () => invoke('win_minimize').catch(() => {}));
+    if (maxBtn) maxBtn.addEventListener('click', () => invoke('win_toggle_maximize').catch(() => {}));
+    if (closeBtn) closeBtn.addEventListener('click', () => invoke('win_close').catch(() => {}));
+  });
 })();

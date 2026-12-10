@@ -62,6 +62,30 @@ async fn update_install(app: tauri::AppHandle, download_url: String) -> Result<(
 }
 
 #[tauri::command]
+fn win_minimize(win: tauri::WebviewWindow) {
+    let _ = win.minimize();
+}
+
+#[tauri::command]
+fn win_toggle_maximize(win: tauri::WebviewWindow) {
+    if win.is_maximized().unwrap_or(false) {
+        let _ = win.unmaximize();
+    } else {
+        let _ = win.maximize();
+    }
+}
+
+#[tauri::command]
+fn win_close(win: tauri::WebviewWindow) {
+    let _ = win.close();
+}
+
+#[tauri::command]
+fn win_start_dragging(win: tauri::WebviewWindow) {
+    let _ = win.start_dragging();
+}
+
+#[tauri::command]
 fn window_hide_to_tray(app: tauri::AppHandle) {
     let _ = app.emit("window-hidden", ());
     if let Some(win) = app.get_webview_window("main") {
@@ -249,7 +273,11 @@ pub fn run() {
             update_check,
             update_install,
             window_hide_to_tray,
-            app_quit
+            app_quit,
+            win_minimize,
+            win_toggle_maximize,
+            win_close,
+            win_start_dragging
         ])
         .run(tauri::generate_context!())
         .expect("error while running FileManager");
