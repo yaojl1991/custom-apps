@@ -1,0 +1,30 @@
+// tauri-bridge.js
+// Tauri 环境下的 window.fileManager 桥接层：
+// 让 renderer.js 无需修改业务代码即可在 Tauri WebView2 中调用 Rust 后端命令。
+(function () {
+  'use strict';
+  if (window.fileManager || !window.__TAURI_INTERNALS__) return;
+
+  const invoke = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args || {});
+
+  window.fileManager = {
+    getData: () => invoke('data_get'),
+    saveData: (data) => invoke('data_save', { data }),
+    getPrefs: () => invoke('prefs_get'),
+    setPrefs: (patch) => invoke('prefs_set', { patch }),
+    exportTxt: (filename, content) => invoke('file_export_txt', { filename, content }),
+    exportBackup: (data) => invoke('file_export_backup', { data }),
+    decryptText: (text) => invoke('file_decrypt_text', { text }),
+    getCryptoStatus: () => invoke('crypto_status'),
+    openDataDir: () => invoke('open_data_dir'),
+    onWindowHidden: (cb) => {
+      if (window.__TAURI__ && window.__TAURI__.event && window.__TAURI__.event.listen) {
+        return window.__TAURI__.event.listen('window-hidden', () => cb());
+      }
+      return Promise.resolve(() => {});
+    },
+    getVersion: () => invoke('app_version'),
+    checkUpdate: () => invoke('update_check'),
+    installUpdate: (downloadUrl) => invoke('update_install', { downloadUrl }),
+  };
+})();

@@ -1,0 +1,295 @@
+:root{
+    --bg:#eceee8; --panel:#f7f8f4; --card:#ffffff; --card-hover:#f2f3ee;
+    --ink:#1c1d1a; --muted:#74776e; --line:#e0e2d9; --chip:#e7e9e1;
+    --primary:#171816; --primary-ink:#ffffff; --accent:#2563eb;
+    --danger:#c0392b; --drop:#dbe7fd;
+    --shadow:0 1px 2px rgba(30,32,25,.05),0 8px 24px rgba(30,32,25,.05);
+    --radius:22px;
+  }
+  [data-theme="dark"]{
+    --bg:#141513; --panel:#1d1e1b; --card:#242521; --card-hover:#2a2b27;
+    --ink:#eceee7; --muted:#9a9d93; --line:#33342f; --chip:#2c2d29;
+    --primary:#eceee7; --primary-ink:#171816; --accent:#6ea8ff;
+    --drop:#26354f; --find-bg:#ffb020; --find-ink:#1a1a1a;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Segoe UI",sans-serif;
+    font-size:15px;line-height:1.5;overflow:hidden;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  button,input,select,textarea{font:inherit;color:inherit}
+  button{cursor:pointer;border:0;background:none}
+  button,[role="button"],select,input:not([type="checkbox"]){min-height:2.25rem}
+  svg{display:block;flex:none}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+  .app{height:100dvh;display:flex;flex-direction:column;padding:14px;gap:12px;width:100%;min-width:0}
+
+  /* ---------- top bar ---------- */
+  .topbar{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center}
+  .actions{display:flex;gap:8px}
+  .pill{
+    display:inline-flex;align-items:center;gap:6px;padding:9px 14px;border-radius:999px;
+    background:var(--card);color:var(--ink);font-weight:600;font-size:14px;box-shadow:var(--shadow);
+    white-space:nowrap;transition:background .15s;
+  }
+  .pill:hover{background:var(--card-hover)}
+  .pill.primary{background:var(--primary);color:var(--primary-ink)}
+  .pill.primary:hover{opacity:.88;background:var(--primary)}
+  .search{
+    display:flex;align-items:center;gap:10px;background:var(--card);border-radius:999px;
+    padding:0 20px;box-shadow:var(--shadow);color:var(--muted);min-height:50px;
+    border:2px solid transparent;
+  }
+  .search:focus-within{border-color:var(--accent);color:var(--accent)}
+  .search input{flex:1;border:0;outline:0;background:none;min-width:0;color:var(--ink);font-size:16px}
+  mark{background:#ffe08a;color:#4a3500;border-radius:3px;padding:0 1px}
+  .search input::placeholder{color:var(--muted)}
+  .top-right{display:flex;justify-content:flex-end;gap:8px}
+  .icon-btn{
+    width:42px;height:42px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);
+    display:inline-flex;align-items:center;justify-content:center;color:var(--ink);
+  }
+  .icon-btn:hover{background:var(--card-hover)}
+
+  /* ---------- layout: left directory, right one panel ---------- */
+  /* 左栏宽度可拖：--side-w 由 JS 在 .main 上设置并保存到偏好里，默认 320px */
+  .main{flex:1;min-height:0;display:grid;grid-template-columns:var(--side-w,320px) 8px 1fr;gap:0}
+  @media (max-width:900px){
+    .main{grid-template-columns:var(--side-w,320px) 8px 1fr}
+    .editor-scroll{padding:16px 22px 32px}
+    .content-box{min-height:320px}
+  }
+  /* 分界线平时隐藏，悬停、拖动或键盘聚焦时显示，提示可调整左栏宽度。 */
+  .splitter{cursor:col-resize;position:relative;touch-action:none;min-height:0}
+  .splitter::after{
+    content:"";position:absolute;left:3px;top:14px;bottom:14px;width:2px;border-radius:2px;
+    background:transparent;transition:background .15s;
+  }
+  .splitter:hover::after,.splitter.dragging::after,.splitter:focus-visible::after{background:var(--accent)}
+  .splitter:focus-visible{outline:none}
+  /* 滚动条要看得见、好拖：不隐藏，固定 12px 宽，滑块够粗（内容区、左栏、编辑框都一样） */
+  .content-box,.side,#fContent{scrollbar-width:thin;scrollbar-color:#a9aca0 transparent}
+  .content-box::-webkit-scrollbar,.side::-webkit-scrollbar,#fContent::-webkit-scrollbar{width:12px}
+  .content-box::-webkit-scrollbar-track,.side::-webkit-scrollbar-track,#fContent::-webkit-scrollbar-track{background:transparent}
+  .content-box::-webkit-scrollbar-thumb,.side::-webkit-scrollbar-thumb,#fContent::-webkit-scrollbar-thumb{
+    background:#a9aca0;border-radius:8px;border:2px solid transparent;background-clip:content-box;
+  }
+  .content-box::-webkit-scrollbar-thumb:hover,.side::-webkit-scrollbar-thumb:hover,#fContent::-webkit-scrollbar-thumb:hover{background:#878a7e;border:2px solid transparent;background-clip:content-box}
+  [data-theme="dark"] .content-box,[data-theme="dark"] .side,[data-theme="dark"] #fContent{scrollbar-color:#5a5d54 transparent}
+  [data-theme="dark"] .content-box::-webkit-scrollbar-thumb,[data-theme="dark"] .side::-webkit-scrollbar-thumb,[data-theme="dark"] #fContent::-webkit-scrollbar-thumb{background:#5a5d54;border:2px solid transparent;background-clip:content-box}
+  [data-theme="dark"] .content-box::-webkit-scrollbar-thumb:hover,[data-theme="dark"] .side::-webkit-scrollbar-thumb:hover,[data-theme="dark"] #fContent::-webkit-scrollbar-thumb:hover{background:#7c7f75;border:2px solid transparent;background-clip:content-box}
+  .panel{background:var(--panel);border-radius:var(--radius);box-shadow:var(--shadow);min-height:0;display:flex;flex-direction:column;overflow:hidden}
+
+  /* ---------- directory tree (left) ---------- */
+  .side{padding:14px 10px;overflow-y:auto}
+  .side .app-name{font-size:18px;font-weight:800;margin:2px 10px 12px}
+  .folder-row{
+    display:flex;align-items:center;gap:7px;width:100%;text-align:left;
+    padding:9px 10px;border-radius:14px;font-size:15px;color:var(--ink);min-height:42px;cursor:pointer;
+  }
+  .folder-row:hover{background:var(--chip)}
+  .folder-row.current{background:var(--chip);font-weight:700}
+  .folder-row.selected{background:var(--chip);font-weight:700}
+  .folder-row.drop-target{background:var(--drop);outline:2px dashed var(--accent);outline-offset:-2px}
+  .folder-row.drop-before{box-shadow:0 -3px 0 var(--accent)}
+  .folder-row.drop-after{box-shadow:0 3px 0 var(--accent)}
+  .folder-row.dragging{opacity:.45}
+  .folder-row .chev{color:var(--muted);transition:transform .15s}
+  .folder-row.open .chev{transform:rotate(90deg)}
+  .folder-row .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .count{
+    min-width:24px;height:24px;padding:0 7px;border-radius:999px;background:var(--chip);color:var(--muted);
+    font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;
+  }
+  .rename-input{
+    flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--card);
+    border:1.5px solid var(--accent);border-radius:8px;padding:4px 8px;outline:none;
+  }
+  .mini-btn{width:36px;height:36px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted)}
+  .mini-btn:hover{background:var(--card);color:var(--ink)}
+  .mini-btn.danger:hover{color:var(--danger)}
+  .file-list{margin:1px 0 6px}
+  .file-row{
+    display:flex;align-items:center;gap:9px;width:100%;text-align:left;cursor:pointer;
+    padding:8px 10px 8px 42px;border-radius:14px;font-size:14.5px;color:var(--ink);min-height:42px;
+  }
+  .file-row:hover{background:var(--chip)}
+  .file-row.active{background:var(--primary);color:var(--primary-ink);font-weight:700}
+  .file-row.dragging{opacity:.45}
+  .file-row.drop-before{box-shadow:0 -3px 0 var(--accent)}
+  .file-row.drop-after{box-shadow:0 3px 0 var(--accent)}
+  .file-row .type-ic{width:28px;height:28px;border-radius:8px}
+  .file-row.active .type-ic{background:rgba(127,127,127,.25);color:inherit}
+  .file-row .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .folder-empty{padding:6px 10px 8px 42px;color:var(--muted);font-size:13px}
+  .empty{padding:44px 22px;text-align:center;color:var(--muted)}
+  .empty strong{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}
+
+  /* ---------- content (right): fixed height, header pinned, content scrolls inside ---------- */
+  .editor{position:relative;overflow:hidden;padding:0;display:flex;flex-direction:column}
+  /* 编辑/导出按钮行固定在右栏顶部，不跟内容一起滚 */
+  .ed-head{flex:none;display:flex;align-items:flex-start;justify-content:flex-start;gap:12px;padding:20px 36px 0}
+  /* 内容区高度固定（占满窗口剩余高度），整个窗口不出现页面级滚动。
+     注意：滚动容器必须是白卡片本身（.content-box），不能是 .editor-scroll——
+     之前滚动放在 .editor-scroll 上时，Chromium 会吞掉它的 padding-bottom，
+     .field 又会把 pre 压扁，文字溢出卡片外、滚动条跑到面板最右边缘，看着像
+     页面级滚动条。所以这里 .editor-scroll 只做固定高度的框（overflow:hidden，
+     不滚动），滚动交给卡片自己。 */
+  .editor-scroll{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;padding:16px 36px 40px}
+  .editor-scroll .field{flex:1;min-height:0;display:flex;flex-direction:column;margin-bottom:0}
+  .editor-empty{margin:auto;text-align:center;color:var(--muted);padding:40px 20px}
+  .editor-empty strong{display:block;color:var(--ink);font-size:17px;margin-bottom:5px}
+  .type-ic{
+    width:30px;height:30px;border-radius:9px;background:var(--chip);color:var(--ink);
+    display:inline-flex;align-items:center;justify-content:center;flex:none;
+  }
+  .ed-head .type-ic{width:44px;height:44px;border-radius:13px}
+  .ed-head-text{flex:1;min-width:0}
+  .ed-head-text .meta{color:var(--muted);font-size:13px}
+  .field{margin-bottom:15px}
+  .field label{display:block;font-size:13px;font-weight:600;color:var(--muted);margin-bottom:10px;letter-spacing:.04em}
+  .field input[type="text"],.field select,.field textarea{
+    width:100%;background:var(--card);border:1px solid var(--line);border-radius:14px;
+    padding:11px 14px;outline:0;min-height:46px;
+  }
+  /* 编辑态输入框：高度固定、占满窗口剩余高度，内容多了在框里面滚动，
+     不随内容变长把页面撑长，下面不留大空白；取消/保存/导出那一行在上面不动 */
+  .field textarea{flex:1;min-height:0;height:100%;resize:none;overflow-y:scroll;padding:22px 26px;font-size:14.5px;line-height:1.95;letter-spacing:.015em}
+  .field input:focus,.field select:focus,.field textarea:focus{border-color:var(--accent)}
+  .title-input{font-size:20px;font-weight:750}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:13.5px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .with-btn{display:flex;gap:8px}
+  .with-btn input{flex:1;min-width:0}
+  .ed-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:24px}
+  .btn{
+    display:inline-flex;align-items:center;gap:7px;padding:11px 20px;border-radius:999px;
+    background:var(--card);border:1px solid var(--line);font-weight:650;font-size:14.5px;min-height:46px;
+  }
+  .btn:hover{background:var(--card-hover)}
+  .btn.primary{background:var(--primary);color:var(--primary-ink);border-color:var(--primary)}
+  .btn.primary:hover{opacity:.88;background:var(--primary)}
+  .btn.danger{color:var(--danger)}
+  .save-note{color:var(--muted);font-size:12.5px}
+  .ed-title{margin:0;font-size:21px;font-weight:750;line-height:1.3;word-break:break-all}
+  .ed-top-actions{display:flex;gap:8px;align-items:center;flex:none}
+  .btn.small{padding:8px 16px;min-height:40px;font-size:14px}
+  .readonly-value{
+    flex:1;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:14px;
+    padding:11px 14px;min-height:46px;display:flex;align-items:center;word-break:break-all;
+  }
+  .readonly-value.empty-value{color:var(--muted)}
+  .content-box{
+    background:var(--card);border:1px solid var(--line);border-radius:14px;
+    padding:22px 26px;min-height:480px;margin:0;white-space:pre-wrap;word-break:break-word;
+    font-size:14.5px;line-height:1.95;letter-spacing:.015em;
+  }
+  .content-box.empty-value{color:var(--muted);font-family:inherit}
+
+  /* ---------- find in file: always visible in the top-right of the right pane ---------- */
+  .find-bar{
+    /* 常驻显示：floating, overlays the top-right of the right pane, out of document flow,
+       so it never moves the 编辑/导出 row or the content; Ctrl+F only focuses it, Esc only clears it */
+    position:absolute;top:12px;right:28px;z-index:5;
+    display:flex;align-items:center;gap:4px;
+    background:var(--card);border:1px solid var(--line);border-radius:999px;
+    padding:6px 8px 6px 16px;box-shadow:var(--shadow);
+  }
+  .find-bar input{border:0;outline:0;background:transparent;color:var(--ink);font-size:14px;width:200px;min-height:32px}
+  .find-count{color:var(--muted);font-size:12.5px;min-width:52px;text-align:center;white-space:nowrap}
+  .find-bar .mini-btn{width:32px;height:32px}
+  mark.find-mark{background:#ffe58a;color:inherit;border-radius:3px}
+  mark.find-mark.current{background:#ffb020;color:#1a1a1a;outline:1px solid #e08a00}
+  /* 深色模式下，顶栏、阅读和编辑的搜索命中共用亮琥珀底与深色字。 */
+  [data-theme="dark"] mark,[data-theme="dark"] mark.find-mark.current{background:var(--find-bg);color:var(--find-ink)}
+  [data-theme="dark"] #fContent.find-selection::selection{background:var(--find-bg);color:var(--find-ink)}
+
+  /* ---------- right-click context menu (rename / delete) ---------- */
+  .ctx-menu{
+    position:fixed;z-index:70;display:none;min-width:150px;padding:6px;
+    background:var(--card);border:1px solid var(--line);border-radius:14px;
+    box-shadow:0 12px 32px rgba(0,0,0,.22);
+  }
+  .ctx-menu.open{display:block}
+  .ctx-menu button{
+    display:flex;align-items:center;gap:8px;width:100%;text-align:left;
+    padding:9px 12px;border-radius:10px;font-size:14.5px;font-weight:600;color:var(--ink);
+  }
+  .ctx-menu button:hover{background:var(--chip)}
+  .ctx-menu button.danger{color:var(--danger)}
+  .ctx-menu button.danger:hover{background:#fbe9e6}
+  [data-theme="dark"] .ctx-menu button.danger:hover{background:#3a2320}
+
+  /* ---------- modal / toast ---------- */
+  .overlay{
+    position:fixed;inset:0;background:rgba(18,19,16,.45);display:none;
+    align-items:center;justify-content:center;padding:18px;z-index:50;
+  }
+  .overlay.open{display:flex}
+  .modal{background:var(--panel);color:var(--ink);border-radius:22px;padding:22px;width:100%;max-width:400px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+  .modal h3{margin:0 0 6px;font-size:18px}
+  .modal p{margin:0 0 16px;color:var(--muted);font-size:14px}
+  .modal input[type="text"]{
+    width:100%;background:var(--card);border:1px solid var(--line);border-radius:14px;
+    padding:11px 14px;outline:0;min-height:46px;margin-bottom:16px;
+  }
+  .modal input:focus{border-color:var(--accent)}
+  .modal-actions{display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap}
+  .btn.danger-solid{background:var(--danger);border-color:var(--danger);color:#fff}
+  .toast{
+    position:fixed;left:50%;bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    transform:translate(-50%,16px);background:var(--primary);color:var(--primary-ink);
+    padding:11px 20px;border-radius:999px;font-weight:600;font-size:14px;opacity:0;pointer-events:none;
+    transition:opacity .2s,transform .2s;z-index:60;max-width:calc(100vw - 32px);text-align:center;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+
+  @media (prefers-reduced-motion:reduce){
+    *{transition:none!important}
+  }
+
+  /* 右栏滚动结构（2026-12-10 重构）：滚动容器必须是白卡片本身。
+     旧结构把 overflow-y:scroll 放在 .editor-scroll 上，有两个毛病：
+     a) Chromium 会吞掉纵向 flex 滚动容器的 padding-bottom，.field 又会把
+        pre 压到可视高度，文字溢出卡片外、最后一行贴着底边被裁掉一半；
+     b) 滚动条跑到面板最右边缘（离卡片 36px），看着像页面级滚动条。
+     新结构：.editor-scroll 只做固定高度的框（flex:1 + overflow:hidden，
+     不滚动）；.content-box 用 flex:1/min-height:0 占满 .field 的高度，
+     自己 overflow-y:scroll——内容被卡片边框裁剪，物理上不可能溢出到卡片
+     外面；滚动条贴在卡片右边缘里面，和编辑态输入框（#fContent 本来就
+     是框内滚动）样式统一。min-height:0 是必需的：原规则 min-height:480px
+     会让卡片在矮窗口下撑破固定高度。
+     （这条必须放在文件末尾：原 .content-box 规则里 margin:0 / padding /
+     min-height 写在后面，同等优先级下后写的才生效。）
+     下内边距 62px（原 22px + 40px）：滚到底时最后一行离卡片底边留 40px；
+     scroll-padding-bottom 让 Ctrl+F 定位到的匹配行也不贴着底边。 */
+  .content-box{flex:1;min-height:0;overflow-y:scroll;padding-bottom:62px;scroll-padding-bottom:32px}
+  .modal input[type="password"]{
+    width:100%;background:var(--card);border:1px solid var(--line);border-radius:14px;
+    padding:11px 14px;outline:0;min-height:46px;margin-bottom:12px;color:var(--ink);
+  }
+  .lock-err{color:var(--danger);font-size:13px;min-height:18px;margin:-4px 0 10px}
+  .lock-badge{display:inline-flex;align-items:center;color:var(--muted);margin-left:4px;flex-shrink:0}
+  .folder-row.locked .lock-badge{color:var(--accent)}
+  .pill.lock-pill{gap:6px;padding:0 12px}
+  .trash-entry{
+    display:flex;align-items:center;gap:8px;margin-top:12px;padding:9px 12px;border-radius:12px;
+    border:1px dashed var(--line);color:var(--muted);cursor:pointer;font-size:13.5px;user-select:none;
+  }
+  .trash-entry:hover{background:var(--card);color:var(--ink)}
+  .trash-entry.active{background:var(--card);color:var(--ink);border-style:solid;border-color:var(--accent);font-weight:600}
+  .trash-entry .count{margin-left:auto;font-size:12px;opacity:.8}
+  .trash-list{display:flex;flex-direction:column;gap:10px;padding:4px 0 24px}
+  .trash-item{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;
+  }
+  .trash-meta{min-width:0;display:flex;flex-direction:column;gap:4px}
+  .trash-title{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .trash-sub{font-size:12px;color:var(--muted)}
+  .trash-actions{display:flex;gap:8px;flex-shrink:0}

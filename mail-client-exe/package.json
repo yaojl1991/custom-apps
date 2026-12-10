@@ -1,0 +1,55 @@
+{
+  "build": {
+    "afterPack": "scripts/after-pack.js",
+    "compression": "maximum",
+    "appId": "com.mail.client",
+    "copyright": "个人自用邮件客户端，请勿分发他人账号密码",
+    "files": [
+      "main.js",
+      "preload.js",
+      "mail/**/*",
+      "renderer/**/*",
+      "package.json",
+      "build/icon.png",
+      "build/icon.ico"
+    ],
+    "nsis": {
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "oneClick": true,
+      "shortcutName": "MailClient"
+    },
+    "portable": {
+      "artifactName": "mail-client-${version}.${ext}"
+    },
+    "productName": "MailClient",
+    "win": {
+      "artifactName": "mail-client-${version}.${ext}",
+      "icon": "build/icon.ico",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    }
+  },
+  "dependencies": {
+    "imap": "^0.8.19",
+    "mailparser": "^3.7.1",
+    "nodemailer": "^6.9.14"
+  },
+  "description": "多账号桌面邮件客户端（Gmail / QQ 邮箱 / 网易 163/126），Electron 打包，支持多账号同时在线收信",
+  "devDependencies": {
+    "electron": "^37.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "main": "main.js",
+  "name": "mail-client",
+  "scripts": {
+    "build": "electron-builder --win --x64",
+    "build:portable": "electron-builder --win --x64 --config.win.target=portable",
+    "start": "electron .",
+    "test": "node test/smoke.js"
+  },
+  "version": "1.0.0"
+}

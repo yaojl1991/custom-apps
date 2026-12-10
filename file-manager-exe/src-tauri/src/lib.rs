@@ -1,0 +1,242 @@
+mod crypto;
+mod store;
+mod updater;
+
+use serde_json::{json, Map, Value};
+use std::fs;
+use std::path::PathBuf;
+use store::{DataStore, StoreData};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{Emitter, Manager, State, WindowEvent};
+
+struct AppState {
+    store: DataStore,
+    data_dir: PathBuf,
+}
+
+fn resolve_user_data_dir(app: &tauri::AppHandle) -> PathBuf {
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        let p = PathBuf::from(appdata).join("FileManager");
+        if fs::create_dir_all(&p).is_ok() {
+            return p;
+        }
+    }
+    app.path()
+        .app_data_dir()
+        .unwrap_or_else(|_| PathBuf::from("."))
+}
+
+fn open_dir_in_explorer(dir: &PathBuf) -> Result<(), String> {
+    let _ = fs::create_dir_all(dir);
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer")
+            .arg(dir)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = dir;
+        Err("unsupported".to_string())
+    }
+}
+
+#[tauri::command]
+fn app_version() -> &'static str {
+    updater::CURRENT_VERSION
+}
+
+#[tauri::command]
+async fn update_check() -> Result<updater::UpdateInfo, String> {
+    updater::check_for_update().await
+}
+
+#[tauri::command]
+async fn update_install(app: tauri::AppHandle, download_url: String) -> Result<(), String> {
+    updater::download_and_apply_update(&download_url).await?;
+    app.exit(0);
+    Ok(())
+}
+
+#[tauri::command]
+fn open_data_dir(state: State<'_, AppState>) -> Value {
+    match open_dir_in_explorer(&state.data_dir) {
+        Ok(()) => json!({ "ok": true, "path": state.data_dir.to_string_lossy() }),
+        Err(_) => json!({ "ok": false, "error": "open-failed" }),
+    }
+}
+
+#[tauri::command]
+fn prefs_get(state: State<'_, AppState>) -> Map<String, Value> {
+    state.store.load_prefs()
+}
+
+#[tauri::command]
+fn prefs_set(state: State<'_, AppState>, patch: Map<String, Value>) -> Map<String, Value> {
+    state.store.save_prefs(patch)
+}
+
+#[tauri::command]
+fn crypto_status(state: State<'_, AppState>) -> Value {
+    json!({ "mode": state.store.crypto.mode.as_str() })
+}
+
+#[tauri::command]
+fn data_get(state: State<'_, AppState>) -> Value {
+    match state.store.load_data() {
+        Ok(data) => json!({
+            "folders": data.folders,
+            "entries": data.entries,
+            "lockHash": data.lock_hash,
+            "trash": data.trash,
+            "cryptoMode": state.store.crypto.mode.as_str()
+        }),
+        Err(e) => json!({
+            "error": if e == "encryption-unavailable" { "encryption-unavailable" } else { "decrypt-failed" }
+        }),
+    }
+}
+
+#[tauri::command]
+fn data_save(state: State<'_, AppState>, data: StoreData) -> Value {
+    match state.store.save_data(&data) {
+        Ok(()) => json!({ "ok": true }),
+        Err(e) => json!({
+            "ok": false,
+            "error": if e == "encryption-unavailable" { "encryption-unavailable" } else { "save-failed" }
+        }),
+    }
+}
+
+#[tauri::command]
+fn file_decrypt_text(state: State<'_, AppState>, text: String) -> Value {
+    match state.store.crypto.decrypt(&text) {
+        Ok(out) => json!({ "ok": true, "text": out }),
+        Err(_) => json!({ "ok": false, "error": "decrypt-failed" }),
+    }
+}
+
+fn save_with_dialog(default_name: &str, content: &str) -> Value {
+    let picked = rfd::FileDialog::new()
+        .set_file_name(default_name)
+        .save_file();
+    let Some(path) = picked else {
+        return json!({ "saved": false });
+    };
+    match fs::write(&path, content) {
+        Ok(()) => json!({ "saved": true, "path": path.to_string_lossy() }),
+        Err(_) => json!({ "saved": false, "error": "save-failed" }),
+    }
+}
+
+#[tauri::command]
+fn file_export_txt(
+    state: State<'_, AppState>,
+    filename: Option<String>,
+    content: Option<String>,
+) -> Value {
+    let plain = content.unwrap_or_default();
+    let cipher = match state.store.crypto.encrypt(&plain) {
+        Ok(c) => c,
+        Err(_) => return json!({ "saved": false, "error": "encryption-unavailable" }),
+    };
+    let name = filename
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "文件.txt".to_string());
+    save_with_dialog(&name, &cipher)
+}
+
+#[tauri::command]
+fn file_export_backup(state: State<'_, AppState>, data: Value) -> Value {
+    let pretty = serde_json::to_string_pretty(&data).unwrap_or_else(|_| "{}".to_string());
+    let cipher = match state.store.crypto.encrypt(&pretty) {
+        Ok(c) => c,
+        Err(_) => return json!({ "saved": false, "error": "encryption-unavailable" }),
+    };
+    save_with_dialog("文件管理器备份.json", &cipher)
+}
+
+fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_main_window(app);
+        }))
+        .setup(|app| {
+            let user_dir = resolve_user_data_dir(app.handle());
+            app.manage(AppState {
+                store: DataStore::new(&user_dir),
+                data_dir: user_dir.clone(),
+            });
+
+            let show_item = MenuItem::with_id(app, "show", "打开 / 显示", true, None::<&str>)?;
+            let open_dir_item = MenuItem::with_id(app, "open_dir", "打开数据目录", true, None::<&str>)?;
+            let sep = PredefinedMenuItem::separator(app)?;
+            let quit_item = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
+            let tray_menu = Menu::with_items(app, &[&show_item, &open_dir_item, &sep, &quit_item])?;
+
+            let mut tray_builder = TrayIconBuilder::new()
+                .menu(&tray_menu)
+                .tooltip("文件管理器")
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => show_main_window(app),
+                    "open_dir" => {
+                        let state = app.state::<AppState>();
+                        let _ = open_dir_in_explorer(&state.data_dir);
+                    }
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        show_main_window(tray.app_handle());
+                    }
+                });
+
+            if let Some(icon) = app.default_window_icon().cloned() {
+                tray_builder = tray_builder.icon(icon);
+            }
+            let _ = tray_builder.build(app);
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.app_handle().emit("window-hidden", ());
+                let _ = window.hide();
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            prefs_get,
+            prefs_set,
+            crypto_status,
+            data_get,
+            data_save,
+            file_decrypt_text,
+            file_export_txt,
+            file_export_backup,
+            open_data_dir,
+            app_version,
+            update_check,
+            update_install
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running FileManager");
+}

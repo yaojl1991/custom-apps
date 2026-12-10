@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>文件管理器</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<h1 class="sr-only">文件管理器</h1>
+<div class="app">
+  <header class="topbar">
+    <div class="actions">
+      <button class="pill primary" id="btnNewEntry" type="button"></button>
+      <button class="pill" id="btnNewFolder" type="button"></button>
+      <button class="pill" id="btnImport" type="button"></button>
+      <button class="pill" id="btnExportBackup" type="button"></button>
+      <button class="pill" id="btnOpenDataDir" type="button" title="打开数据目录"></button>
+      <input type="file" id="fileInput" accept=".txt,.md,.ini,.conf,.cfg,.json,text/plain" style="display:none" tabindex="-1" aria-hidden="true" />
+    </div>
+    <label class="search">
+      <span id="searchIcon"></span>
+      <input id="searchInput" type="search" placeholder="搜索文件名或内容" aria-label="搜索文件" />
+    </label>
+    <div class="top-right">
+      <button class="pill lock-pill" id="btnLockNow" type="button" title="立即锁定隐私目录" style="display:none"></button>
+      <button class="pill" id="btnCheckUpdate" type="button" title="检查新版本">v1.0.0</button>
+      <button class="icon-btn" id="btnTheme" type="button" aria-label="切换深浅模式"></button>
+    </div>
+  </header>
+
+  <div class="main">
+    <nav class="panel side" id="folderPanel" aria-label="目录"></nav>
+    <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="拖动调整左栏宽度" tabindex="0" title="拖动调整左栏宽度"></div>
+    <section class="panel editor" id="editorPanel" aria-label="内容"></section>
+  </div>
+</div>
+
+<div class="overlay" id="folderOverlay" role="dialog" aria-modal="true" aria-labelledby="folderModalTitle">
+  <div class="modal">
+    <h3 id="folderModalTitle">新建目录</h3>
+    <p id="folderModalDesc">目录会出现在左侧，可以把文件拖进去。</p>
+    <input type="text" id="folderNameInput" placeholder="目录名称" maxlength="30" />
+    <div class="modal-actions">
+      <button class="btn" id="folderCancel" type="button">取消</button>
+      <button class="btn primary" id="folderSave" type="button">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="confirmOverlay" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+  <div class="modal">
+    <h3 id="confirmTitle">确认删除</h3>
+    <p id="confirmDesc"></p>
+    <div class="modal-actions">
+      <button class="btn" id="confirmCancel" type="button">取消</button>
+      <button class="btn danger-solid" id="confirmOk" type="button">删除</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="lockOverlay" role="dialog" aria-modal="true" aria-labelledby="lockModalTitle">
+  <div class="modal">
+    <h3 id="lockModalTitle">输入隐私密码</h3>
+    <p id="lockModalDesc">隐私目录受密码保护，验证后可查看与管理。</p>
+    <input type="password" id="lockOldInput" placeholder="当前隐私密码" style="display:none" />
+    <input type="password" id="lockPassInput" placeholder="请输入隐私密码" />
+    <input type="password" id="lockConfirmInput" placeholder="再次输入隐私密码" style="display:none" />
+    <div class="lock-err" id="lockError"></div>
+    <div class="modal-actions">
+      <button class="btn" id="lockCancel" type="button">取消</button>
+      <button class="btn primary" id="lockOk" type="button">确认</button>
+    </div>
+  </div>
+</div>
+
+<div class="ctx-menu" id="ctxMenu" role="menu" aria-label="右键菜单">
+  <button type="button" id="ctxToggleLock" role="menuitem">设为隐私目录</button>
+  <button type="button" id="ctxChangePass" role="menuitem">修改隐私密码</button>
+  <button type="button" id="ctxRename" role="menuitem">重命名</button>
+  <button type="button" class="danger" id="ctxDelete" role="menuitem">删除</button>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="tauri-bridge.js"></script>
+<script src="renderer.js"></script>
+</body>
+</html>
