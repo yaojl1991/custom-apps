@@ -95,7 +95,7 @@ pub async fn check_for_update() -> Result<UpdateInfo, String> {
     let asset = rel
         .assets
         .into_iter()
-        .find(|a| a.name.starts_with(ASSET_PREFIX) && a.name.ends_with(".exe"));
+        .find(|a| a.name == "file-manager.exe" || (a.name.starts_with(ASSET_PREFIX) && a.name.ends_with(".exe")));
 
     let (download_url, asset_name) = match asset {
         Some(a) => (a.browser_download_url, a.name),

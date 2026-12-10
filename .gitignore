@@ -6,3 +6,4 @@ node_modules/
 *.tmp
 gmail-oauth-credentials.txt
 clipboard-manager-exe/
+mail-client-exe/
