@@ -62,6 +62,19 @@ async fn update_install(app: tauri::AppHandle, download_url: String) -> Result<(
 }
 
 #[tauri::command]
+fn window_hide_to_tray(app: tauri::AppHandle) {
+    let _ = app.emit("window-hidden", ());
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.hide();
+    }
+}
+
+#[tauri::command]
+fn app_quit(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
+#[tauri::command]
 fn open_data_dir(state: State<'_, AppState>) -> Value {
     match open_dir_in_explorer(&state.data_dir) {
         Ok(()) => json!({ "ok": true, "path": state.data_dir.to_string_lossy() }),
@@ -219,8 +232,7 @@ pub fn run() {
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
-                let _ = window.app_handle().emit("window-hidden", ());
-                let _ = window.hide();
+                let _ = window.app_handle().emit("close-requested", ());
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -235,7 +247,9 @@ pub fn run() {
             open_data_dir,
             app_version,
             update_check,
-            update_install
+            update_install,
+            window_hide_to_tray,
+            app_quit
         ])
         .run(tauri::generate_context!())
         .expect("error while running FileManager");

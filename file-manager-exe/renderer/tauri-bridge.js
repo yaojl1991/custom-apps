@@ -26,5 +26,13 @@
     getVersion: () => invoke('app_version'),
     checkUpdate: () => invoke('update_check'),
     installUpdate: (downloadUrl) => invoke('update_install', { downloadUrl }),
+    onCloseRequested: (cb) => {
+      if (window.__TAURI__ && window.__TAURI__.event && window.__TAURI__.event.listen) {
+        return window.__TAURI__.event.listen('close-requested', () => cb());
+      }
+      return Promise.resolve(() => {});
+    },
+    hideToTray: () => invoke('window_hide_to_tray'),
+    quitApp: () => invoke('app_quit'),
   };
 })();

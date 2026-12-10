@@ -1326,8 +1326,8 @@
   });
   document.addEventListener("keydown", function(ev){
     if((ev.ctrlKey || ev.metaKey) && (ev.key === "f" || ev.key === "F")){
-      if($("folderOverlay").classList.contains("open") || $("confirmOverlay").classList.contains("open") || ($("lockOverlay") && $("lockOverlay").classList.contains("open"))){
-        closeFolderModal(); closeConfirm(); closeLockModal(); return;
+      if($("folderOverlay").classList.contains("open") || $("confirmOverlay").classList.contains("open") || ($("lockOverlay") && $("lockOverlay").classList.contains("open")) || ($("closeOverlay") && $("closeOverlay").classList.contains("open"))){
+        closeFolderModal(); closeConfirm(); closeLockModal(); if($("closeOverlay")) $("closeOverlay").classList.remove("open"); return;
       }
       ev.preventDefault();
       openFind();
@@ -1398,6 +1398,24 @@
       });
     });
   }
+  var closeActionPref = null;
+  function handleCloseChoice(action){
+    if($("closeOverlay")) $("closeOverlay").classList.remove("open");
+    if($("closeRemember") && $("closeRemember").checked && window.fileManager && window.fileManager.setPrefs){
+      closeActionPref = action;
+      window.fileManager.setPrefs({ closeAction: action }).catch(function(){});
+    }
+    if(action === "tray" && window.fileManager && window.fileManager.hideToTray){
+      window.fileManager.hideToTray();
+    } else if(action === "quit" && window.fileManager && window.fileManager.quitApp){
+      window.fileManager.quitApp();
+    }
+  }
+  if($("closeCancel")) $("closeCancel").addEventListener("click", function(){ $("closeOverlay").classList.remove("open"); });
+  if($("closeOverlay")) $("closeOverlay").addEventListener("click", function(ev){ if(ev.target === this) $("closeOverlay").classList.remove("open"); });
+  if($("closeToTray")) $("closeToTray").addEventListener("click", function(){ handleCloseChoice("tray"); });
+  if($("closeQuit")) $("closeQuit").addEventListener("click", function(){ handleCloseChoice("quit"); });
+
   if($("btnLockNow")){
     $("btnLockNow").addEventListener("click", function(){ lockPrivacy(true); });
   }
@@ -1508,6 +1526,7 @@
       if(prefs && prefs.theme) dark = (prefs.theme === "dark");
       applyTheme();
       if(prefs && typeof prefs.sideWidth === "number") applySideWidth(prefs.sideWidth, false);
+      if(prefs && (prefs.closeAction === "tray" || prefs.closeAction === "quit")) closeActionPref = prefs.closeAction;
     }).catch(function(){});
     if(window.fileManager.getCryptoStatus){
       window.fileManager.getCryptoStatus().then(function(s){
@@ -1544,6 +1563,14 @@
       renderAll();
       if(window.fileManager && window.fileManager.onWindowHidden){
         window.fileManager.onWindowHidden(function(){ lockPrivacy(false); });
+      }
+      if(window.fileManager && window.fileManager.onCloseRequested){
+        window.fileManager.onCloseRequested(function(){
+          if(closeActionPref === "tray" && window.fileManager.hideToTray){ window.fileManager.hideToTray(); return; }
+          if(closeActionPref === "quit" && window.fileManager.quitApp){ window.fileManager.quitApp(); return; }
+          if($("closeRemember")) $("closeRemember").checked = false;
+          if($("closeOverlay")) $("closeOverlay").classList.add("open");
+        });
       }
     }).catch(function(){
       dataReady = true;

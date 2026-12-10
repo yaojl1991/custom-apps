@@ -76,6 +76,22 @@
   </div>
 </div>
 
+<div class="overlay" id="closeOverlay" role="dialog" aria-modal="true" aria-labelledby="closeModalTitle">
+  <div class="modal">
+    <h3 id="closeModalTitle">关闭窗口</h3>
+    <p>请选择关闭窗口后的操作：</p>
+    <label style="display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--muted);margin-bottom:16px;cursor:pointer">
+      <input type="checkbox" id="closeRemember" />
+      <span>记住我的选择</span>
+    </label>
+    <div class="modal-actions">
+      <button class="btn" id="closeCancel" type="button">取消</button>
+      <button class="btn" id="closeToTray" type="button">缩小到托盘</button>
+      <button class="btn primary" id="closeQuit" type="button">直接退出</button>
+    </div>
+  </div>
+</div>
+
 <div class="ctx-menu" id="ctxMenu" role="menu" aria-label="右键菜单">
   <button type="button" id="ctxToggleLock" role="menuitem">设为隐私目录</button>
   <button type="button" id="ctxChangePass" role="menuitem">修改隐私密码</button>
