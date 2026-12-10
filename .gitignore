@@ -7,3 +7,4 @@ node_modules/
 gmail-oauth-credentials.txt
 clipboard-manager-exe/
 mail-client-exe/
+**/AGENTS.md
