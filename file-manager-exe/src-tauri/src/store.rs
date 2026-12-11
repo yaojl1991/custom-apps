@@ -11,6 +11,10 @@ pub struct Folder {
     pub system: bool,
     #[serde(default)]
     pub locked: bool,
+    #[serde(default, rename = "parentId", skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -21,6 +25,8 @@ pub struct Entry {
     pub title: String,
     pub content: String,
     pub updated: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -32,6 +38,8 @@ pub struct TrashFolder {
     pub system: bool,
     #[serde(default)]
     pub locked: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<String>,
     #[serde(default)]
     pub deleted_at: String,
 }
@@ -75,10 +83,10 @@ pub struct StoreData {
 pub fn seed_data() -> StoreData {
     StoreData {
         folders: vec![
-            Folder { id: "f-config".into(), name: "配置".into(), system: false, locked: false },
-            Folder { id: "f-domain".into(), name: "域名".into(), system: false, locked: false },
-            Folder { id: "f-account".into(), name: "账号密码".into(), system: false, locked: false },
-            Folder { id: "f-uncat".into(), name: "未分类".into(), system: true, locked: false },
+            Folder { id: "f-config".into(), name: "配置".into(), system: false, locked: false, parent_id: None, order: None },
+            Folder { id: "f-domain".into(), name: "域名".into(), system: false, locked: false, parent_id: None, order: None },
+            Folder { id: "f-account".into(), name: "账号密码".into(), system: false, locked: false, parent_id: None, order: None },
+            Folder { id: "f-uncat".into(), name: "未分类".into(), system: true, locked: false, parent_id: None, order: None },
         ],
         lock_hash: None,
         trash: TrashData::default(),
@@ -89,6 +97,7 @@ pub fn seed_data() -> StoreData {
                 title: "示例配置 · 服务参数".into(),
                 content: "server.port=8080\nserver.host=0.0.0.0\napp.name=demo\napp.debug=false".into(),
                 updated: "12月9日".into(),
+                order: None,
             },
             Entry {
                 id: "e2".into(),
@@ -96,6 +105,7 @@ pub fn seed_data() -> StoreData {
                 title: "example.com".into(),
                 content: "域名：example.com\n账号：demo_user\n密码：demo-password\n注册商：示例注册商\n到期：2027-01-01\nDNS：ns1.example.com / ns2.example.com".into(),
                 updated: "12月8日".into(),
+                order: None,
             },
             Entry {
                 id: "e3".into(),
@@ -103,6 +113,7 @@ pub fn seed_data() -> StoreData {
                 title: "示例账号".into(),
                 content: "地址：https://example.com/login\n账号：demo@example.com\n密码：demo-password\n备注：这是示例文件，点开即可改成你自己的账号。".into(),
                 updated: "12月9日".into(),
+                order: None,
             },
             Entry {
                 id: "e4".into(),
@@ -110,6 +121,7 @@ pub fn seed_data() -> StoreData {
                 title: "示例配置 · 数据库连接".into(),
                 content: "地址：localhost:3306\n账号：demo_user\n密码：demo-password\ndb.url=jdbc:mysql://localhost:3306/demo\ndb.pool.max=20".into(),
                 updated: "12月7日".into(),
+                order: None,
             },
             Entry {
                 id: "e5".into(),
@@ -117,6 +129,7 @@ pub fn seed_data() -> StoreData {
                 title: "api.example.com".into(),
                 content: "域名：api.example.com\n解析：A 记录指向示例服务器\nHTTPS：已开启".into(),
                 updated: "12月6日".into(),
+                order: None,
             },
         ],
     }

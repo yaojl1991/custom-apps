@@ -60,12 +60,13 @@ async function main() {
   const changed = JSON.parse(JSON.stringify(first));
   changed.entries[0].content = 'server.port=9090\n新加的一行';
   changed.entries.reverse();
-  changed.folders.push({ id: 'f-test', name: '测试目录', system: false });
+  changed.folders.push({ id: 'f-test', name: '测试目录', system: false, parentId: 'f-config' });
   store.saveData(changed);
   const reloaded = new DataStore(dir, testProvider(testKey)).loadData();
   assert.strictEqual(reloaded.entries[reloaded.entries.length - 1].content, 'server.port=9090\n新加的一行', '修改后的内容重启后应还在');
   assert.strictEqual(reloaded.entries[0].id, changed.entries[0].id, '调换后的顺序重启后应还在');
-  assert(reloaded.folders.some((f) => f.id === 'f-test'), '新建目录重启后应还在');
+  const testFolder = reloaded.folders.find((f) => f.id === 'f-test');
+  assert(testFolder && testFolder.parentId === 'f-config', '新建子目录及其 parentId 重启后应还在');
   console.log('保存/重读 OK：内容、顺序、新目录都在');
 
   // 损坏的数据文件不应让程序崩掉，应回退到示例
@@ -223,14 +224,16 @@ async function main() {
     'dragend 应统一清理 drop-before / drop-after / drop-target / dragging');
   console.log('拖拽放开清样式检查 OK');
 
-  // 7) 目录拖拽排序：拖目录只排顺序，不嵌套；不跟拖文件进目录冲突
+  // 7) 多级目录与拖拽：支持新建子目录、目录拖拽排序、拖入嵌套以及与文件混排
   assert(js.includes('dragFolderId'), '应有拖目录的状态变量');
   assert(js.includes('draggable="true"') && js.includes('data-folder'), '目录行应可拖拽');
-  assert(js.includes('目录排序：把拖的目录移到目标目录前面/后面'), '拖目录应调整目录顺序并保存');
-  assert(js.includes('拖的是目录：文件行不接'), '拖目录时文件行不应接，避免冲突');
-  assert(js.includes('drop-before') && js.includes('drop-after'), '拖目录时应有上下位置指示');
-  assert(css.includes('.folder-row.drop-before') && css.includes('.folder-row.drop-after'), '目录拖拽指示应有样式');
-  console.log('目录拖拽排序检查 OK');
+  assert(js.includes('isDescendantFolder') && js.includes('parentId'), '应支持目录嵌套并防止拖入自身或子孙目录');
+  assert(js.includes('reorderSiblingInParent') && js.includes('siblingsIn'), '应支持目录与文件混排（目录可放在文件后面）');
+  assert(html.includes('ctxNewSubfolder') && js.includes('ctxNewSubfolder'), '右键菜单应支持新建子目录');
+  assert(js.includes('drop-before') && js.includes('drop-after') && js.includes('drop-target'), '拖目录时应有上下排序与拖入指示');
+  assert(css.includes('.folder-row.drop-before') && css.includes('.folder-row.drop-after') && css.includes('.folder-row.drop-target'), '目录拖拽指示应有样式');
+  assert(html.includes('btnPrivacySettings') && html.includes('privacyOverlay') && js.includes('openPrivacyModal'), '顶部应有隐私设置按钮与弹窗');
+  console.log('多级目录与拖拽检查 OK');
 
   // 8) 去掉默认菜单栏：按 Alt 也不出现系统菜单
   assert(mainJs.includes('Menu.setApplicationMenu(null)'), '应用级菜单应设为 null');

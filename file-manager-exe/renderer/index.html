@@ -16,6 +16,9 @@
       <span class="win-title-text">FileManager - 文件管理器</span>
     </div>
     <div class="win-controls">
+      <button class="win-btn win-ver" id="btnCheckUpdate" type="button" title="检查新版本">v0.0.1</button>
+      <button class="win-btn win-theme" id="btnTheme" type="button" aria-label="切换深浅模式"></button>
+      <span class="win-sep" aria-hidden="true"></span>
       <button class="win-btn" id="winMin" type="button" title="最小化" aria-label="最小化">
         <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
       </button>
@@ -41,9 +44,7 @@
       <input id="searchInput" type="search" placeholder="搜索文件名或内容" aria-label="搜索文件" />
     </label>
     <div class="top-right">
-      <button class="pill lock-pill" id="btnLockNow" type="button" title="立即锁定隐私目录" style="display:none"></button>
-      <button class="pill" id="btnCheckUpdate" type="button" title="检查新版本">v0.0.1</button>
-      <button class="icon-btn" id="btnTheme" type="button" aria-label="切换深浅模式"></button>
+      <button class="pill lock-pill" id="btnPrivacySettings" type="button" title="隐私设置"></button>
     </div>
   </header>
 
@@ -111,7 +112,7 @@
 <div class="overlay" id="backupPwdOverlay" role="dialog" aria-modal="true" aria-labelledby="backupPwdTitle">
   <div class="modal">
     <h3 id="backupPwdTitle">设置备份口令</h3>
-    <p id="backupPwdDesc">输入口令后用 AES-256 加密导出，换电脑导入时输入此口令即可恢复（留空则导出明文）。</p>
+    <p id="backupPwdDesc">输入口令后加密导出，换电脑导入时输入此口令即可恢复（留空则导出明文）。</p>
     <input type="password" id="backupPwdInput" placeholder="备份口令（可留空）" />
     <div class="modal-actions">
       <button class="btn" id="backupPwdCancel" type="button">取消</button>
@@ -120,9 +121,43 @@
   </div>
 </div>
 
+<div class="overlay" id="privacyOverlay" role="dialog" aria-modal="true" aria-labelledby="privacyModalTitle">
+  <div class="modal privacy-modal">
+    <div class="modal-head">
+      <h3 id="privacyModalTitle">隐私设置</h3>
+      <button class="modal-close-x" id="privacyCloseBtn" type="button" aria-label="关闭" title="关闭">✕</button>
+    </div>
+    <p id="privacyStatusDesc">管理隐私目录锁定、隐私密码与自动锁定规则。</p>
+    <div class="privacy-actions">
+      <button class="btn primary" id="privacyLockToggleBtn" type="button">锁定隐私</button>
+      <button class="btn" id="privacyPwdBtn" type="button">修改隐私密码</button>
+    </div>
+    <div class="privacy-options">
+      <label class="privacy-row" for="privacyIdleSelect">
+        <span>无操作自动锁定</span>
+        <select id="privacyIdleSelect" class="privacy-select">
+          <option value="300000">5 分钟</option>
+          <option value="900000" selected>15 分钟（默认）</option>
+          <option value="1800000">30 分钟</option>
+          <option value="3600000">1 小时</option>
+          <option value="0">不自动锁定</option>
+        </select>
+      </label>
+      <label class="privacy-check">
+        <input type="checkbox" id="privacyLockOnHide" checked />
+        <span>最小化 / 隐藏到托盘时自动锁定</span>
+      </label>
+      <label class="privacy-check">
+        <input type="checkbox" id="privacyClearSearchOnLock" checked />
+        <span>锁定隐私时清空当前搜索词</span>
+      </label>
+    </div>
+  </div>
+</div>
+
 <div class="ctx-menu" id="ctxMenu" role="menu" aria-label="右键菜单">
+  <button type="button" id="ctxNewSubfolder" role="menuitem">新建子目录</button>
   <button type="button" id="ctxToggleLock" role="menuitem">设为隐私目录</button>
-  <button type="button" id="ctxChangePass" role="menuitem">修改隐私密码</button>
   <button type="button" id="ctxRename" role="menuitem">重命名</button>
   <button type="button" class="danger" id="ctxDelete" role="menuitem">删除</button>
 </div>

@@ -24,7 +24,8 @@
     download: icon('<path d="M12 4v12m0 0 4-4m-4 4-4-4"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',16),
     plus: icon('<path d="M12 5v14M5 12h14"/>',17),
     lock: icon('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',14),
-    unlock: icon('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/>',14)
+    unlock: icon('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/>',14),
+    close: icon('<path d="M18 6 6 18M6 6l12 12"/>',16)
   };
 
   /* ---------- state (in-memory; sample entries are generic) ---------- */
@@ -43,11 +44,13 @@
   var renaming = null;          // { kind: "folder" | "file", id: string } — inline rename in progress
   var dataReady = false;   // persist only after first load, never overwrite saved data with empty state
   var dragId = null;        // 正在拖的文件 id
-  var dragFolderId = null;  // 正在拖的目录 id（只排顺序，不嵌套）
+  var dragFolderId = null;  // 正在拖的目录 id（支持同级排序与拖入目标目录嵌套）
   var isEditing = false;  // right panel is read-only until 编辑 is clicked
   var lockHash = null;    // "v1:<salt>:<sha256>"，存在加密 data.json 中
   var privacyUnlocked = false;
-  var IDLE_LOCK_MS = 15 * 60 * 1000; // 15 分钟无操作自动锁定隐私目录
+  var privacyIdleMs = 15 * 60 * 1000; // 无操作自动锁定时间（0 = 不自动锁定）
+  var privacyLockOnHide = true;       // 最小化 / 隐藏到托盘时自动锁定
+  var privacyClearSearchOnLock = true; // 锁定隐私时清空当前搜索词
   var idleLockTimer = null;
   var trash = { folders: [], entries: [] };
   var viewingTrash = false;
@@ -70,10 +73,113 @@
   function folderById(id){ return folders.filter(function(f){ return f.id===id; })[0] || null; }
   function entryById(id){ return entries.filter(function(e){ return e.id===id; })[0] || null; }
   function folderName(id){ var f=folderById(id); return f ? f.name : "未分类"; }
+  function folderParentId(f){ return (f && f.parentId) ? f.parentId : null; }
+  function childFoldersOf(parentId){
+    var pid = parentId || null;
+    return folders.filter(function(f){ return folderParentId(f) === pid; });
+  }
+  function isDescendantFolder(candidateId, ancestorId){
+    if(!candidateId || !ancestorId) return false;
+    if(candidateId === ancestorId) return true;
+    var cur = folderById(candidateId);
+    var seen = {};
+    while(cur && cur.parentId && !seen[cur.id]){
+      seen[cur.id] = true;
+      if(cur.parentId === ancestorId) return true;
+      cur = folderById(cur.parentId);
+    }
+    return false;
+  }
+  function collectDescendantIds(rootId){
+    var ids = [];
+    var seen = {};
+    var queue = [rootId];
+    while(queue.length){
+      var cur = queue.shift();
+      if(!cur || seen[cur]) continue;
+      seen[cur] = true;
+      ids.push(cur);
+      childFoldersOf(cur).forEach(function(cf){ queue.push(cf.id); });
+    }
+    return ids;
+  }
+  function normalizeFolders(){
+    folders.forEach(function(f){
+      if(!f) return;
+      var pid = folderParentId(f);
+      if(!pid || pid === f.id || !folderById(pid)){
+        f.parentId = null;
+        return;
+      }
+      // 防止循环引用
+      var cur = folderById(pid);
+      var seen = {};
+      seen[f.id] = true;
+      while(cur){
+        if(seen[cur.id]){ f.parentId = null; break; }
+        seen[cur.id] = true;
+        cur = cur.parentId ? folderById(cur.parentId) : null;
+      }
+    });
+  }
   function filesIn(folderId){ return entries.filter(function(e){ return e.folderId === folderId; }); }
+  function moveFolderToRoot(fid){
+    var idx = folders.findIndex(function(f){ return f.id === fid; });
+    if(idx < 0) return;
+    var df = folders[idx];
+    if(!folderParentId(df)) return;
+    folders.splice(idx, 1);
+    df.parentId = null;
+    delete df.order;
+    folders.push(df);
+    toast("已将「" + df.name + "」移到外层根目录");
+    renderAll(true);
+  }
+  function siblingsIn(parentId){
+    var pid = parentId || null;
+    var cFolders = childFoldersOf(pid);
+    var cFiles = pid ? filesIn(pid) : [];
+    var list = [];
+    cFolders.forEach(function(f, idx){
+      list.push({ kind: "folder", item: f, fallback: idx });
+    });
+    cFiles.forEach(function(e, idx){
+      list.push({ kind: "file", item: e, fallback: cFolders.length + idx });
+    });
+    var hasCustomOrder = list.some(function(x){ return typeof x.item.order === "number"; });
+    if(hasCustomOrder){
+      list.sort(function(a, b){
+        var oa = (typeof a.item.order === "number") ? a.item.order : (100000 + a.fallback);
+        var ob = (typeof b.item.order === "number") ? b.item.order : (100000 + b.fallback);
+        return oa - ob;
+      });
+    }
+    return list;
+  }
+  function reorderSiblingInParent(parentId, movingKind, movingId, targetKind, targetId, after){
+    var movingItem = movingKind === "folder" ? folderById(movingId) : entryById(movingId);
+    if(!movingItem) return;
+    var list = siblingsIn(parentId).filter(function(x){
+      return !(x.kind === movingKind && x.item.id === movingId);
+    });
+    var to = list.findIndex(function(x){ return x.kind === targetKind && x.item.id === targetId; });
+    var entry = { kind: movingKind, item: movingItem, fallback: 0 };
+    if(to < 0){
+      list.push(entry);
+    } else {
+      list.splice(after ? to + 1 : to, 0, entry);
+    }
+    list.forEach(function(x, i){ x.item.order = i; });
+  }
+  function countFolderFilesRecursive(folderId){
+    var total = 0;
+    collectDescendantIds(folderId).forEach(function(fid){
+      total += filesIn(fid).length;
+    });
+    return total;
+  }
   function matches(e){
-    var f = folderById(e.folderId);
-    if(f && f.locked && !privacyUnlocked) return false;
+    if(isEntryLocked(e)) return false;
     if(!query) return true;
     var hay = (e.title + " " + e.content).toLowerCase();
     return hay.indexOf(query) !== -1;
@@ -83,46 +189,57 @@
     return folders.some(function(f){ return Boolean(f.locked); });
   }
   function isFolderLocked(f){
-    return Boolean(f && f.locked && !privacyUnlocked);
+    if(!f || privacyUnlocked) return false;
+    var cur = f;
+    var seen = {};
+    while(cur && !seen[cur.id]){
+      if(cur.locked) return true;
+      seen[cur.id] = true;
+      cur = cur.parentId ? folderById(cur.parentId) : null;
+    }
+    return false;
+  }
+  function isEntryLocked(e){
+    if(!e) return false;
+    return isFolderLocked(folderById(e.folderId));
   }
   function firstUnlockedEntryId(){
     for(var i=0;i<entries.length;i++){
-      var f = folderById(entries[i].folderId);
-      if(!f || !f.locked || privacyUnlocked) return entries[i].id;
+      if(!isEntryLocked(entries[i])) return entries[i].id;
     }
     return null;
   }
   function updateLockBtn(){
-    var btn = $("btnLockNow");
+    var btn = $("btnPrivacySettings");
     if(!btn) return;
-    if(hasLockedFolders() && privacyUnlocked){
-      btn.style.display = "inline-flex";
-      btn.innerHTML = I.lock + "<span>锁定隐私</span>";
-    } else {
-      btn.style.display = "none";
-    }
+    btn.style.display = "inline-flex";
+    var unlocked = hasLockedFolders() && privacyUnlocked;
+    btn.innerHTML = (unlocked ? I.unlock : I.lock) + "<span>隐私设置</span>";
+    btn.title = unlocked ? "隐私设置（当前隐私目录已解锁）" : "隐私设置";
   }
   function resetIdleTimer(){
     clearTimeout(idleLockTimer);
-    if(hasLockedFolders() && privacyUnlocked){
-      idleLockTimer = setTimeout(function(){ lockPrivacy(true); }, IDLE_LOCK_MS);
+    if(privacyIdleMs > 0 && hasLockedFolders() && privacyUnlocked){
+      idleLockTimer = setTimeout(function(){ lockPrivacy(true); }, privacyIdleMs);
     }
   }
   function lockPrivacy(showMsg){
     clearTimeout(idleLockTimer);
     if(!privacyUnlocked) return;
     privacyUnlocked = false;
+    if(privacyClearSearchOnLock){
+      query = "";
+      if($("searchInput")) $("searchInput").value = "";
+      find.term = ""; find.idx = 0; find.matches = [];
+    }
     var cur = selectedId ? entryById(selectedId) : null;
-    if(cur){
-      var f = folderById(cur.folderId);
-      if(f && f.locked){
-        isEditing = false;
-        selectedId = firstUnlockedEntryId();
-      }
+    if(cur && isEntryLocked(cur)){
+      isEditing = false;
+      selectedId = firstUnlockedEntryId();
     }
     updateLockBtn();
     renderAll(true);
-    if(showMsg) toast("隐私目录已自动锁定");
+    if(showMsg) toast("隐私目录已锁定");
   }
   function sha256Hex(str){
     if(window.crypto && window.crypto.subtle && window.TextEncoder){
@@ -180,7 +297,13 @@
   }
   function requireUnlock(cb){
     if(privacyUnlocked || !lockHash){ cb(); return; }
-    openLockModal("unlock", "解锁隐私目录", "输入隐私密码后可查看和管理所有隐私目录，缩到托盘或闲置 15 分钟后将自动锁定。", function(){
+    var rules = [];
+    if(privacyLockOnHide) rules.push("缩到托盘");
+    if(privacyIdleMs > 0) rules.push("闲置 " + Math.round(privacyIdleMs / 60000) + " 分钟");
+    var unlockDesc = rules.length
+      ? ("输入隐私密码后可查看和管理所有隐私目录，" + rules.join("或") + "后将自动锁定。")
+      : "输入隐私密码后可查看和管理所有隐私目录（当前未开启自动锁定）。";
+    openLockModal("unlock", "解锁隐私目录", unlockDesc, function(){
       privacyUnlocked = true;
       resetIdleTimer();
       updateLockBtn();
@@ -231,6 +354,28 @@
     if(!isEditing) renderEditor();
   });
   $("btnImport").addEventListener("click", function(){ $("fileInput").click(); });
+
+  var editorFontSize = 14.5;
+  var fontPrefTimer = null;
+  function applyEditorFontSize(size, save){
+    var next = Math.round(Math.max(11, Math.min(28, Number(size) || 14.5)) * 10) / 10;
+    editorFontSize = next;
+    document.documentElement.style.setProperty("--editor-font-size", next + "px");
+    if(save){
+      toast("字体大小 " + next + "px");
+      if(window.fileManager && window.fileManager.setPrefs){
+        clearTimeout(fontPrefTimer);
+        fontPrefTimer = setTimeout(function(){
+          window.fileManager.setPrefs({ editorFontSize: next }).catch(function(){});
+        }, 200);
+      }
+    }
+  }
+  document.addEventListener("wheel", function(ev){
+    if(!(ev.ctrlKey || ev.metaKey)) return;
+    ev.preventDefault();
+    applyEditorFontSize(editorFontSize + (ev.deltaY < 0 ? 1 : -1), true);
+  }, { passive: false });
 
   /* ---------- resizable sidebar: drag the divider to change left width ---------- */
   var sideWidth = 320; // 默认左栏宽；拖完的宽度保存到偏好里，重启还在
@@ -334,8 +479,14 @@
               var isUncat = f.id === "f-uncat";
               var newId = isUncat ? "f-uncat" : uid("f-");
               if(f.id) idMap[f.id] = newId;
-              return { id:newId, name:String(f.name || "未命名目录"), system:!!f.system || isUncat, locked:Boolean(f.locked) };
+              var obj = { id:newId, name:String(f.name || "未命名目录"), system:!!f.system || isUncat, locked:Boolean(f.locked), parentId: f.parentId || null };
+              if(typeof f.order === "number") obj.order = f.order;
+              return obj;
             });
+            folders.forEach(function(f){
+              f.parentId = (f.parentId && idMap[f.parentId]) ? idMap[f.parentId] : null;
+            });
+            normalizeFolders();
             if(typeof data.lockHash === "string") lockHash = data.lockHash;
             if(data.trash && typeof data.trash === "object"){
               trash = {
@@ -351,13 +502,15 @@
               if(e.username) lines.push("账号：" + e.username);
               if(e.password) lines.push("密码：" + e.password);
               if(e.content) lines.push(String(e.content));
-              return {
+              var obj = {
                 id: uid("e"),
                 folderId: idMap[e.folderId] || "f-uncat",
                 title: String(e.title || "未命名文件"),
                 content: lines.join("\n"),
                 updated: String(e.updated || "")
               };
+              if(typeof e.order === "number") obj.order = e.order;
+              return obj;
             });
             expanded = {};
             isEditing = false;
@@ -463,30 +616,62 @@
     renderAll(true);
     toast("已恢复到「" + dest.name + "」");
   }
+  function collectTrashDescendantIds(rootId){
+    var ids = [];
+    var seen = {};
+    var queue = [rootId];
+    while(queue.length){
+      var cur = queue.shift();
+      if(!cur || seen[cur]) continue;
+      seen[cur] = true;
+      ids.push(cur);
+      trash.folders.forEach(function(tf){
+        if((tf.parentId || null) === cur) queue.push(tf.id);
+      });
+    }
+    return ids;
+  }
   function restoreTrashFolder(id){
     var idx = trash.folders.findIndex(function(x){ return x.id === id; });
     if(idx < 0) return;
     var tf = trash.folders[idx];
-    if(tf.locked && !privacyUnlocked){
+    var subIds = collectTrashDescendantIds(id);
+    var subSet = {};
+    subIds.forEach(function(fid){ subSet[fid] = true; });
+    var toRestore = trash.folders.filter(function(x){ return subSet[x.id]; });
+    var hasLocked = toRestore.some(function(x){ return x.locked; });
+    if(hasLocked && !privacyUnlocked){
       requireUnlock(function(){ restoreTrashFolder(id); });
       return;
     }
-    trash.folders.splice(idx, 1);
-    var newFid = folderById(tf.id) ? uid("f-") : tf.id;
-    var restoredFolder = {
-      id: newFid,
-      name: tf.name,
-      system: Boolean(tf.system),
-      locked: Boolean(tf.locked)
-    };
-    folders.push(restoredFolder);
+    trash.folders = trash.folders.filter(function(x){ return !subSet[x.id]; });
+    var idMap = {};
+    toRestore.forEach(function(x){
+      idMap[x.id] = folderById(x.id) ? uid("f-") : x.id;
+    });
+    toRestore.forEach(function(x){
+      var newFid = idMap[x.id];
+      var parentId = null;
+      if(x.parentId){
+        if(idMap[x.parentId]) parentId = idMap[x.parentId];
+        else if(folderById(x.parentId)) parentId = x.parentId;
+      }
+      folders.push({
+        id: newFid,
+        name: x.name,
+        system: Boolean(x.system),
+        locked: Boolean(x.locked),
+        parentId: parentId
+      });
+      expanded[newFid] = true;
+    });
     var remaining = [];
     var restoredCount = 0;
     trash.entries.forEach(function(te){
-      if(te.folderId === tf.id){
+      if(subSet[te.folderId]){
         entries.push({
           id: entryById(te.id) ? uid("e") : te.id,
-          folderId: newFid,
+          folderId: idMap[te.folderId],
           title: te.title,
           content: te.content,
           updated: te.updated || "刚刚"
@@ -497,8 +682,8 @@
       }
     });
     trash.entries = remaining;
-    expanded[newFid] = true;
-    currentFolderId = newFid;
+    normalizeFolders();
+    currentFolderId = idMap[tf.id];
     viewingTrash = false;
     renderAll(true);
     toast("已恢复目录「" + tf.name + "」（含 " + restoredCount + " 条文件）");
@@ -519,16 +704,20 @@
   function purgeTrashFolder(id){
     var tf = trash.folders.filter(function(x){ return x.id === id; })[0];
     if(!tf) return;
-    if(tf.locked && !privacyUnlocked){
+    var subIds = collectTrashDescendantIds(id);
+    var subSet = {};
+    subIds.forEach(function(fid){ subSet[fid] = true; });
+    var hasLocked = trash.folders.some(function(x){ return subSet[x.id] && x.locked; });
+    if(hasLocked && !privacyUnlocked){
       requireUnlock(function(){ purgeTrashFolder(id); });
       return;
     }
-    var cnt = trash.entries.filter(function(x){ return x.folderId === id; }).length;
+    var cnt = trash.entries.filter(function(x){ return subSet[x.folderId]; }).length;
     openConfirm("彻底删除目录「" + tf.name + "」？",
       cnt ? "将永久清除该目录及其下 " + cnt + " 条文件，无法恢复。" : "将永久清除该空目录，无法恢复。",
       function(){
-        trash.folders = trash.folders.filter(function(x){ return x.id !== id; });
-        trash.entries = trash.entries.filter(function(x){ return x.folderId !== id; });
+        trash.folders = trash.folders.filter(function(x){ return !subSet[x.id]; });
+        trash.entries = trash.entries.filter(function(x){ return !subSet[x.folderId]; });
         renderAll(true);
         toast("已彻底删除");
       });
@@ -578,47 +767,65 @@
       toast("已移入回收站");
     });
   }
-  /* ---------- delete one folder (move folder and its files to trash) ---------- */
+  /* ---------- delete one folder (move folder, subfolders and files to trash) ---------- */
   function deleteFolder(id){
     var targetFolder = folderById(id);
     if(isFolderLocked(targetFolder)){
       requireUnlock(function(){ deleteFolder(id); });
       return;
     }
-    var folderFiles = filesIn(id);
+    var subIds = collectDescendantIds(id);
+    var subSet = {};
+    subIds.forEach(function(fid){ subSet[fid] = true; });
+    var hasLockedSub = subIds.some(function(fid){
+      var f = folderById(fid);
+      return f && f.locked;
+    });
+    if(hasLockedSub && !privacyUnlocked){
+      requireUnlock(function(){ deleteFolder(id); });
+      return;
+    }
+    var folderFiles = entries.filter(function(e){ return subSet[e.folderId]; });
+    var subCount = subIds.length - 1;
     var n = folderFiles.length;
-    openConfirm("删除目录「" + folderName(id) + "」？",
-      n ? "目录及里面的 " + n + " 条文件会一起移入回收站，可在回收站恢复。" : "该目录将移入回收站，可在回收站恢复。",
+    var desc = n
+      ? ("目录" + (subCount ? ("（含 " + subCount + " 个子目录）") : "") + "及里面的 " + n + " 条文件会一起移入回收站，可在回收站恢复。")
+      : (subCount ? ("该目录及 " + subCount + " 个子目录将移入回收站，可在回收站恢复。") : "该目录将移入回收站，可在回收站恢复。");
+    openConfirm("删除目录「" + folderName(id) + "」？", desc,
       function(){
         var nowLbl = trashTimeLabel();
-        if(targetFolder){
+        for(var i = subIds.length - 1; i >= 0; i--){
+          var f = folderById(subIds[i]);
+          if(!f) continue;
           trash.folders.unshift({
-            id: targetFolder.id,
-            name: targetFolder.name,
-            system: Boolean(targetFolder.system),
-            locked: Boolean(targetFolder.locked),
+            id: f.id,
+            name: f.name,
+            system: Boolean(f.system),
+            locked: Boolean(f.locked),
+            parentId: folderParentId(f),
             deletedAt: nowLbl
           });
         }
         folderFiles.forEach(function(e){
+          var origin = folderById(e.folderId);
           trash.entries.unshift({
             id: e.id,
             folderId: e.folderId,
-            originFolderName: targetFolder ? targetFolder.name : "未分类",
+            originFolderName: origin ? origin.name : "未分类",
             title: e.title,
             content: e.content,
             updated: e.updated || "",
             deletedAt: nowLbl,
-            wasLocked: Boolean(targetFolder && targetFolder.locked)
+            wasLocked: Boolean(origin && origin.locked)
           });
         });
-        entries = entries.filter(function(e){ return e.folderId !== id; });
-        folders = folders.filter(function(f){ return f.id !== id; });
-        if(selectedFolderId === id) selectedFolderId = null;
+        entries = entries.filter(function(e){ return !subSet[e.folderId]; });
+        folders = folders.filter(function(f){ return !subSet[f.id]; });
+        if(subSet[selectedFolderId]) selectedFolderId = null;
         if(selectedId && !entryById(selectedId)){
           selectedId = firstUnlockedEntryId();
         }
-        if(currentFolderId === id){
+        if(subSet[currentFolderId]){
           currentFolderId = selectedId ? entryById(selectedId).folderId
             : (folders.length ? folders[0].id : null); // 目录删光了也不自动新建未分类，等真需要时再建
         }
@@ -626,15 +833,18 @@
         toast("目录已移入回收站");
       });
   }
-  /* ---------- right-click context menu: rename / delete only ---------- */
+  /* ---------- right-click context menu: new subfolder / lock / rename / delete ---------- */
   var ctxTarget = null;   // { kind: "folder" | "file", id: string }
   function openCtxMenu(kind, id, x, y){
     ctxTarget = { kind: kind, id: id };
+    var subBtn = $("ctxNewSubfolder");
     var toggleBtn = $("ctxToggleLock");
-    var chgBtn = $("ctxChangePass");
     var renameBtn = $("ctxRename");
     var delBtn = $("ctxDelete");
     var lockedFolder = (kind === "folder") && isFolderLocked(folderById(id));
+    if(subBtn){
+      subBtn.style.display = (kind === "folder" && !lockedFolder) ? "block" : "none";
+    }
     if(toggleBtn){
       if(kind === "folder"){
         var f = folderById(id);
@@ -643,9 +853,6 @@
       } else {
         toggleBtn.style.display = "none";
       }
-    }
-    if(chgBtn){
-      chgBtn.style.display = (kind === "folder" && lockHash) ? "block" : "none";
     }
     if(renameBtn) renameBtn.style.display = lockedFolder ? "none" : "block";
     if(delBtn) delBtn.style.display = lockedFolder ? "none" : "block";
@@ -660,17 +867,27 @@
     $("ctxMenu").classList.remove("open");
   }
 
-  /* ---------- directory tree (left): folders with their files ---------- */
+  /* ---------- directory tree (left): nested folders with their files ---------- */
+  function folderMatchesSearch(f){
+    if(!query) return true;
+    var locked = isFolderLocked(f);
+    if(locked) return false;
+    if(f.name.toLowerCase().indexOf(query) !== -1) return true;
+    if(filesIn(f.id).some(matches)) return true;
+    return childFoldersOf(f.id).some(folderMatchesSearch);
+  }
   function renderTree(){
-    var html = '<div class="app-name">文件管理器</div>';
+    var html = '<div class="app-name" id="treeRootDrop" title="将子目录拖到此处可移回根目录">文件管理器</div>';
     var shown = 0;
 
-    folders.forEach(function(f){
+    function renderFolderNode(f, depth){
       var locked = isFolderLocked(f);
       var files = filesIn(f.id);
+      var children = childFoldersOf(f.id);
       var folderHit = !locked && query && f.name.toLowerCase().indexOf(query) !== -1;
       var visible = locked ? [] : (folderHit ? files : files.filter(matches));
-      if(query && !folderHit && !visible.length) return;
+      var visibleChildren = locked ? [] : (query ? children.filter(folderMatchesSearch) : children);
+      if(query && !folderHit && !visible.length && !visibleChildren.length) return;
       shown++;
       var open = locked ? false : (query ? true : isOpen(f.id));
       var renamingFolder = renaming && renaming.kind === "folder" && renaming.id === f.id;
@@ -680,33 +897,52 @@
       var lockBadgeHtml = f.locked
         ? '<span class="lock-badge" title="' + (locked ? "已锁定，点击输入密码解锁" : "隐私目录已解锁") + '">' + (locked ? I.lock : I.unlock) + "</span>"
         : "";
+      var padFolder = 10 + depth * 18;
+      var padFile = 42 + depth * 18;
+      var totalCount = locked ? "已锁定" : countFolderFilesRecursive(f.id);
       html += '<div class="folder-row' + (open ? " open" : "") + (currentFolderId === f.id ? " current" : "") +
         (selectedFolderId === f.id ? " selected" : "") + (f.locked ? " locked" : "") +
-        '" draggable="true" role="button" tabindex="0" data-folder="' + f.id + '" aria-expanded="' + open + '" aria-label="目录 ' + esc(f.name) + '" title="点击展开，拖动可调整目录顺序">' +
+        '" style="padding-left:' + padFolder + 'px" draggable="true" role="button" tabindex="0" data-folder="' + f.id + '" aria-expanded="' + open + '" aria-label="目录 ' + esc(f.name) + '" title="点击展开，拖动可排序或拖入其它目录">' +
         '<span class="chev">' + I.chev + "</span>" + I.folder +
         folderNameHtml + lockBadgeHtml +
-        '<span class="count">' + (locked ? "已锁定" : files.length) + "</span></div>";
+        '<span class="count">' + totalCount + "</span></div>";
 
       if(open){
         html += '<div class="file-list">';
-        if(!visible.length){
-          html += '<div class="folder-empty">' + (query ? "没有匹配的文件" : "暂无文件") + "</div>";
-        }
-        visible.forEach(function(e){
-          var renamingFile = renaming && renaming.kind === "file" && renaming.id === e.id;
-          var fileNameHtml = renamingFile
-            ? '<input class="rename-input" type="text" value="' + esc(e.title) + '" aria-label="重命名文件">'
-            : '<span class="name">' + highlight(e.title) + "</span>";
-          html += '<div class="file-row' + (e.id === selectedId ? " active" : "") +
-            '" draggable="true" role="button" tabindex="0" data-entry="' + e.id +
-            '" title="点击查看，拖动可排序或拖到其它目录" aria-label="' + esc(e.title) + '">' +
-            '<span class="type-ic">' + I.file + "</span>" +
-            fileNameHtml +
-            "</div>";
+        var mixed = siblingsIn(f.id);
+        var renderedAny = false;
+        mixed.forEach(function(node){
+          if(node.kind === "folder"){
+            var cf = node.item;
+            if(!locked && (!query || folderMatchesSearch(cf))){
+              renderedAny = true;
+              renderFolderNode(cf, depth + 1);
+            }
+          } else {
+            var e = node.item;
+            if(!locked && (folderHit || matches(e))){
+              renderedAny = true;
+              var renamingFile = renaming && renaming.kind === "file" && renaming.id === e.id;
+              var fileNameHtml = renamingFile
+                ? '<input class="rename-input" type="text" value="' + esc(e.title) + '" aria-label="重命名文件">'
+                : '<span class="name">' + highlight(e.title) + "</span>";
+              html += '<div class="file-row' + (e.id === selectedId ? " active" : "") +
+                '" style="padding-left:' + padFile + 'px" draggable="true" role="button" tabindex="0" data-entry="' + e.id +
+                '" title="点击查看，拖动可排序或拖到其它目录" aria-label="' + esc(e.title) + '">' +
+                '<span class="type-ic">' + I.file + "</span>" +
+                fileNameHtml +
+                "</div>";
+            }
+          }
         });
+        if(!renderedAny){
+          html += '<div class="folder-empty" style="padding-left:' + padFile + 'px">' + (query ? "没有匹配的文件" : "暂无文件") + "</div>";
+        }
         html += "</div>";
       }
-    });
+    }
+
+    childFoldersOf(null).forEach(function(f){ renderFolderNode(f, 0); });
 
     if(query && !shown){
       html += '<div class="empty"><strong>没有找到</strong>换个关键词试试。</div>';
@@ -728,6 +964,75 @@
       });
       trashBtn.addEventListener("keydown", function(ev){
         if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); trashBtn.click(); }
+      });
+      trashBtn.addEventListener("dragover", function(ev){
+        if(!dragFolderId) return;
+        var df = folderById(dragFolderId);
+        if(!df || !folderParentId(df)) return;
+        ev.preventDefault();
+        ev.dataTransfer.dropEffect = "move";
+        trashBtn.classList.add("drop-before");
+      });
+      trashBtn.addEventListener("dragleave", function(){ trashBtn.classList.remove("drop-before"); });
+      trashBtn.addEventListener("drop", function(ev){
+        ev.preventDefault();
+        trashBtn.classList.remove("drop-before");
+        if(!dragFolderId) return;
+        var fid = dragFolderId;
+        dragFolderId = null;
+        moveFolderToRoot(fid);
+      });
+    }
+
+    var rootDrop = $("treeRootDrop");
+    if(rootDrop){
+      rootDrop.addEventListener("dragover", function(ev){
+        if(!dragFolderId) return;
+        var df = folderById(dragFolderId);
+        if(!df || !folderParentId(df)) return;
+        ev.preventDefault();
+        ev.dataTransfer.dropEffect = "move";
+        rootDrop.classList.add("drop-target");
+      });
+      rootDrop.addEventListener("dragleave", function(){ rootDrop.classList.remove("drop-target"); });
+      rootDrop.addEventListener("drop", function(ev){
+        ev.preventDefault();
+        rootDrop.classList.remove("drop-target");
+        if(!dragFolderId) return;
+        var fid = dragFolderId;
+        dragFolderId = null;
+        moveFolderToRoot(fid);
+      });
+    }
+
+    var fp = $("folderPanel");
+    if(fp && !fp._rootDropBound){
+      fp._rootDropBound = true;
+      fp.addEventListener("dragover", function(ev){
+        if(!dragFolderId) return;
+        if(ev.target.closest("[data-folder], [data-entry], #treeRootDrop, #btnTrashView")) return;
+        var df = folderById(dragFolderId);
+        if(!df || !folderParentId(df)) return;
+        ev.preventDefault();
+        ev.dataTransfer.dropEffect = "move";
+        var tb = $("btnTrashView");
+        if(tb) tb.classList.add("drop-before");
+      });
+      fp.addEventListener("dragleave", function(ev){
+        if(!fp.contains(ev.relatedTarget)){
+          var tb = $("btnTrashView");
+          if(tb) tb.classList.remove("drop-before");
+        }
+      });
+      fp.addEventListener("drop", function(ev){
+        if(!dragFolderId) return;
+        if(ev.target.closest("[data-folder], [data-entry], #treeRootDrop, #btnTrashView")) return;
+        ev.preventDefault();
+        var tb = $("btnTrashView");
+        if(tb) tb.classList.remove("drop-before");
+        var fid = dragFolderId;
+        dragFolderId = null;
+        moveFolderToRoot(fid);
       });
     }
 
@@ -766,7 +1071,7 @@
       row.addEventListener("keydown", function(ev){
         if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); row.click(); }
       });
-      /* 拖目录：只调整目录之间的上下顺序，不把它变成子目录；
+      /* 拖目录：上下边缘调整同级顺序，中间区域放入目标目录作为子目录；
          拖文件到目录上：把文件移进这个目录。两者用不同变量区分，不冲突。*/
       row.addEventListener("dragstart", function(ev){
         dragFolderId = key;
@@ -783,13 +1088,21 @@
       });
       row.addEventListener("dragover", function(ev){
         if(dragFolderId){
-          if(dragFolderId === key) return; // 拖到自己身上不处理
+          if(dragFolderId === key || isDescendantFolder(key, dragFolderId)) return; // 不能拖到自己或子孙目录里
           ev.preventDefault();
           ev.dataTransfer.dropEffect = "move";
           var rect = row.getBoundingClientRect();
-          var after = (ev.clientY - rect.top) > rect.height / 2;
-          row.classList.toggle("drop-after", after);
-          row.classList.toggle("drop-before", !after);
+          var ratio = (ev.clientY - rect.top) / Math.max(1, rect.height);
+          if(ratio < 0.28){
+            row.classList.add("drop-before");
+            row.classList.remove("drop-after", "drop-target");
+          } else if(ratio > 0.72){
+            row.classList.add("drop-after");
+            row.classList.remove("drop-before", "drop-target");
+          } else {
+            row.classList.add("drop-target");
+            row.classList.remove("drop-before", "drop-after");
+          }
           return;
         }
         /* drop target: drag a file onto a directory */
@@ -802,18 +1115,46 @@
       row.addEventListener("drop", function(ev){
         ev.preventDefault();
         var after = row.classList.contains("drop-after");
+        var before = row.classList.contains("drop-before");
+        var nestInto = row.classList.contains("drop-target");
         row.classList.remove("drop-target","drop-before","drop-after");
         if(dragFolderId){
-          // 目录排序：把拖的目录移到目标目录前面/后面，顺序保存，重启还在
-          if(dragFolderId !== key){
-            var from = folders.findIndex(function(f){ return f.id === dragFolderId; });
+          var movingId = dragFolderId;
+          dragFolderId = null;
+          if(movingId !== key && !isDescendantFolder(key, movingId)){
+            var from = folders.findIndex(function(f){ return f.id === movingId; });
+            var targetFolder = folderById(key);
+            if(from < 0 || !targetFolder) return;
+            if(nestInto && !before && !after){
+              var moveAsChild = function(){
+                var f = folderById(movingId);
+                if(!f) return;
+                f.parentId = key;
+                expanded[key] = true;
+                currentFolderId = movingId;
+                toast("已将「" + f.name + "」移入「" + targetFolder.name + "」");
+                renderAll(true);
+              };
+              if(isFolderLocked(targetFolder)){
+                requireUnlock(moveAsChild);
+              } else {
+                moveAsChild();
+              }
+              return;
+            }
             var moved = folders.splice(from, 1)[0];
+            moved.parentId = folderParentId(targetFolder);
             var to = folders.findIndex(function(f){ return f.id === key; });
             folders.splice(after ? to + 1 : to, 0, moved);
+            if(moved.parentId){
+              expanded[moved.parentId] = true;
+              reorderSiblingInParent(moved.parentId, "folder", moved.id, "folder", key, after);
+            } else {
+              delete moved.order;
+            }
             toast("目录顺序已调整");
             renderAll(true);
           }
-          dragFolderId = null;
           return;
         }
         var entry = entryById(dragId);
@@ -879,7 +1220,18 @@
         });
       });
       row.addEventListener("dragover", function(ev){
-        if(dragFolderId) return; // 拖的是目录：文件行不接，只在目录行上排顺序
+        if(dragFolderId){
+          var te = entryById(id);
+          var tpid = te ? te.folderId : null;
+          if(!te || !tpid || dragFolderId === tpid || isDescendantFolder(tpid, dragFolderId)) return;
+          ev.preventDefault();
+          ev.dataTransfer.dropEffect = "move";
+          var rectF = row.getBoundingClientRect();
+          var afterF = (ev.clientY - rectF.top) > rectF.height / 2;
+          row.classList.toggle("drop-after", afterF);
+          row.classList.toggle("drop-before", !afterF);
+          return;
+        }
         if(!dragId || dragId === id) return;
         ev.preventDefault();
         ev.dataTransfer.dropEffect = "move";
@@ -893,7 +1245,30 @@
         ev.preventDefault();
         var after = row.classList.contains("drop-after");
         row.classList.remove("drop-before","drop-after");
-        if(dragFolderId) return; // 拖的是目录：文件行不接
+        if(dragFolderId){
+          var movingFid = dragFolderId;
+          dragFolderId = null;
+          var te = entryById(id);
+          var tpid = te ? te.folderId : null;
+          if(!te || !tpid || movingFid === tpid || isDescendantFolder(tpid, movingFid)) return;
+          var destParent = folderById(tpid);
+          var applyFolderMove = function(){
+            var mf = folderById(movingFid);
+            if(!mf) return;
+            mf.parentId = tpid;
+            expanded[tpid] = true;
+            reorderSiblingInParent(tpid, "folder", movingFid, "file", id, after);
+            currentFolderId = movingFid;
+            toast("目录位置已调整");
+            renderAll(true);
+          };
+          if(isFolderLocked(destParent)){
+            requireUnlock(applyFolderMove);
+          } else {
+            applyFolderMove();
+          }
+          return;
+        }
         if(!dragId || dragId === id){ dragId = null; return; }
         var from = entries.findIndex(function(e){ return e.id === dragId; });
         var moved = entries.splice(from, 1)[0];
@@ -901,13 +1276,24 @@
         if(target) moved.folderId = target.folderId;
         var to = entries.findIndex(function(e){ return e.id === id; });
         entries.splice(after ? to + 1 : to, 0, moved);
+        if(target && target.folderId){
+          reorderSiblingInParent(target.folderId, "file", moved.id, "file", id, after);
+        }
         dragId = null;
         renderAll(true);
         toast("顺序已调整");
       });
     });
 
-    /* right-click menu actions: rename (inline) / delete (confirm first) */
+    /* right-click menu actions: new subfolder / rename (inline) / delete (confirm first) */
+    if($("ctxNewSubfolder")){
+      $("ctxNewSubfolder").addEventListener("click", function(){
+        if(!ctxTarget || ctxTarget.kind !== "folder") return;
+        var pid = ctxTarget.id;
+        closeCtxMenu();
+        openFolderModal(null, pid);
+      });
+    }
     $("ctxRename").addEventListener("click", function(){
       if(!ctxTarget) return;
       var t = ctxTarget;
@@ -928,6 +1314,37 @@
       renameInput.select();
       var renameDone = false;
       renameInput.addEventListener("keydown", function(ev){
+        if((ev.ctrlKey || ev.metaKey) && (ev.key === "s" || ev.key === "S")){
+      ev.preventDefault();
+      if(isEditing){
+        var saveBtn = document.querySelector("[data-save]");
+        if(saveBtn) saveBtn.click();
+      }
+      return;
+    }
+    if((ev.ctrlKey || ev.metaKey) && (ev.key === "e" || ev.key === "E")){
+      if($("folderOverlay").classList.contains("open") || $("confirmOverlay").classList.contains("open") || ($("lockOverlay") && $("lockOverlay").classList.contains("open")) || ($("privacyOverlay") && $("privacyOverlay").classList.contains("open")) || ($("closeOverlay") && $("closeOverlay").classList.contains("open")) || ($("backupPwdOverlay") && $("backupPwdOverlay").classList.contains("open"))) return;
+      ev.preventDefault();
+      if(!isEditing && $("btnEdit")) $("btnEdit").click();
+      else if(isEditing && $("fContent")) $("fContent").focus();
+      return;
+    }
+    if((ev.ctrlKey || ev.metaKey) && (ev.key === "n" || ev.key === "N")){
+      if($("folderOverlay").classList.contains("open") || $("confirmOverlay").classList.contains("open") || ($("lockOverlay") && $("lockOverlay").classList.contains("open")) || ($("privacyOverlay") && $("privacyOverlay").classList.contains("open")) || ($("closeOverlay") && $("closeOverlay").classList.contains("open")) || ($("backupPwdOverlay") && $("backupPwdOverlay").classList.contains("open"))) return;
+      ev.preventDefault();
+      if($("btnNewEntry")) $("btnNewEntry").click();
+      return;
+    }
+    if((ev.ctrlKey || ev.metaKey) && ev.key === "0"){
+      ev.preventDefault();
+      applyEditorFontSize(14.5, true);
+      return;
+    }
+    if((ev.ctrlKey || ev.metaKey) && (ev.key === "p" || ev.key === "P")){
+      ev.preventDefault();
+      return;
+    }
+    if((ev.ctrlKey || ev.metaKey) && (ev.key === "f" || ev.key === "F")){ ev.preventDefault(); }
         ev.stopPropagation();
         if(ev.key === "Enter"){ ev.preventDefault(); if(!renameDone){ renameDone = true; commitRename(); } }
         else if(ev.key === "Escape"){ ev.preventDefault(); if(!renameDone){ renameDone = true; cancelRename(); } }
@@ -953,7 +1370,6 @@
   }
   if($("backupPwdCancel")) $("backupPwdCancel").addEventListener("click", closeBackupPwdModal);
   if($("backupPwdOverlay")){
-    $("backupPwdOverlay").addEventListener("click", function(ev){ if(ev.target === this) closeBackupPwdModal(); });
     $("backupPwdOverlay").addEventListener("keydown", function(ev){
       if(ev.key === "Enter"){ ev.preventDefault(); $("backupPwdOk").click(); }
       else if(ev.key === "Escape"){ ev.preventDefault(); closeBackupPwdModal(); }
@@ -973,7 +1389,7 @@
     if(window.fileManager){
       openBackupPwdModal(
         "导出备份",
-        "建议设置一个备份口令（AES-256 加密，换电脑导入时输入此口令即可恢复）；留空则导出明文 JSON。",
+        "建议设置一个备份口令（换电脑导入时输入此口令即可恢复）；留空则导出明文 JSON。",
         "备份口令（可留空）",
         function(pwd){
           window.fileManager.exportBackup({ folders: folders, entries: entries, lockHash: lockHash, trash: trash }, pwd).then(function(r){
@@ -1078,8 +1494,8 @@
         '<div class="ed-top-actions">' +
           (isEditing
             ? '<button class="btn small" type="button" data-cancel>取消</button>' +
-              '<button class="btn small primary" type="button" data-save>保存</button>'
-            : '<button class="btn small primary" type="button" id="btnEdit">' + I.edit + "<span>编辑</span></button>") +
+              '<button class="btn small primary" type="button" data-save title="保存 (Ctrl+S)">保存</button>'
+            : '<button class="btn small primary" type="button" id="btnEdit" title="编辑 (Ctrl+E)">' + I.edit + "<span>编辑</span></button>") +
           '<button class="btn small" type="button" id="btnExport">' + I.download + "<span>导出 txt</span></button>" +
         "</div></div>";
 
@@ -1204,6 +1620,17 @@
       updateFindCount();
     });
     editor.addEventListener("keydown", function(ev){
+      if(ev.key === "Tab" && !ev.ctrlKey && !ev.metaKey && !ev.altKey){
+        ev.preventDefault();
+        var s = editor.selectionStart;
+        var end = editor.selectionEnd;
+        var val = editor.value;
+        editor.value = val.slice(0, s) + "  " + val.slice(end);
+        editor.setSelectionRange(s + 2, s + 2);
+        computeFindMatches();
+        updateFindCount();
+        return;
+      }
       if(!editor.classList.contains("find-selection") || ev.key === "Shift") return;
       var match = find.matches[find.idx];
       if(ev.key === "Enter" && !ev.isComposing && !ev.ctrlKey && !ev.metaKey && !ev.altKey &&
@@ -1276,6 +1703,42 @@
       applyFindHighlight(false);
     });
     input.addEventListener("keydown", function(ev){
+      if((ev.ctrlKey || ev.metaKey) && (ev.key === "s" || ev.key === "S")){
+      ev.preventDefault();
+      if(isEditing){
+        var saveBtn = document.querySelector("[data-save]");
+        if(saveBtn) saveBtn.click();
+      }
+      return;
+    }
+    if((ev.ctrlKey || ev.metaKey) && (ev.key === "e" || ev.key === "E")){
+      if($("folderOverlay").classList.contains("open") || $("confirmOverlay").classList.contains("open") || ($("lockOverlay") && $("lockOverlay").classList.contains("open")) || ($("privacyOverlay") && $("privacyOverlay").classList.contains("open")) || ($("closeOverlay") && $("closeOverlay").classList.contains("open")) || ($("backupPwdOverlay") && $("backupPwdOverlay").classList.contains("open"))) return;
+      ev.preventDefault();
+      if(!isEditing && $("btnEdit")) $("btnEdit").click();
+      else if(isEditing && $("fContent")) $("fContent").focus();
+      return;
+    }
+    if((ev.ctrlKey || ev.metaKey) && (ev.key === "n" || ev.key === "N")){
+      if($("folderOverlay").classList.contains("open") || $("confirmOverlay").classList.contains("open") || ($("lockOverlay") && $("lockOverlay").classList.contains("open")) || ($("privacyOverlay") && $("privacyOverlay").classList.contains("open")) || ($("closeOverlay") && $("closeOverlay").classList.contains("open")) || ($("backupPwdOverlay") && $("backupPwdOverlay").classList.contains("open"))) return;
+      ev.preventDefault();
+      if($("btnNewEntry")) $("btnNewEntry").click();
+      return;
+    }
+    if((ev.ctrlKey || ev.metaKey) && ev.key === "0"){
+      ev.preventDefault();
+      applyEditorFontSize(14.5, true);
+      return;
+    }
+    if((ev.ctrlKey || ev.metaKey) && (ev.key === "p" || ev.key === "P")){
+      ev.preventDefault();
+      return;
+    }
+    if((ev.ctrlKey || ev.metaKey) && (ev.key === "f" || ev.key === "F")){
+        ev.preventDefault();
+        ev.stopPropagation();
+        input.select();
+        return;
+      }
       ev.stopPropagation();
       if(ev.isComposing) return;
       if(ev.key === "Enter"){ ev.preventDefault(); findStep(ev.shiftKey ? -1 : 1); }
@@ -1340,18 +1803,27 @@
 
   /* ---------- folder modal ---------- */
   var editingFolderId = null;
-  function openFolderModal(id){
+  var newFolderParentId = null;
+  function openFolderModal(id, parentId){
     editingFolderId = id;
-    $("folderModalTitle").textContent = id ? "重命名目录" : "新建目录";
-    $("folderModalDesc").textContent = id ? "改个名字，里面的文件不受影响。" : "目录会出现在左侧，可以把文件拖进去。";
+    newFolderParentId = id ? null : (parentId || null);
+    if(id){
+      $("folderModalTitle").textContent = "重命名目录";
+      $("folderModalDesc").textContent = "改个名字，里面的文件不受影响。";
+    } else if(newFolderParentId){
+      $("folderModalTitle").textContent = "新建子目录";
+      $("folderModalDesc").textContent = "将在「" + folderName(newFolderParentId) + "」下创建子目录，可以把文件或其它目录拖进去。";
+    } else {
+      $("folderModalTitle").textContent = "新建目录";
+      $("folderModalDesc").textContent = "目录会出现在左侧，可以把文件或子目录拖进去。";
+    }
     $("folderNameInput").value = id ? folderName(id) : "";
     $("folderOverlay").classList.add("open");
     setTimeout(function(){ $("folderNameInput").focus(); $("folderNameInput").select(); }, 30);
   }
-  function closeFolderModal(){ $("folderOverlay").classList.remove("open"); }
-  $("btnNewFolder").addEventListener("click", function(){ openFolderModal(null); });
+  function closeFolderModal(){ $("folderOverlay").classList.remove("open"); newFolderParentId = null; }
+  $("btnNewFolder").addEventListener("click", function(){ openFolderModal(null, null); });
   $("folderCancel").addEventListener("click", closeFolderModal);
-  $("folderOverlay").addEventListener("click", function(ev){ if(ev.target === this) closeFolderModal(); });
   $("folderNameInput").addEventListener("keydown", function(ev){ if(ev.key === "Enter") $("folderSave").click(); });
   $("folderSave").addEventListener("click", function(){
     var name = $("folderNameInput").value.trim();
@@ -1361,11 +1833,13 @@
       if(f) f.name = name;
       toast("目录已改名为「" + name + "」");
     } else {
-      var nf = { id: uid("f-"), name: name, system:false };
+      var pid = (newFolderParentId && folderById(newFolderParentId)) ? newFolderParentId : null;
+      var nf = { id: uid("f-"), name: name, system:false, parentId: pid };
       folders.push(nf);
+      if(pid) expanded[pid] = true;
       currentFolderId = nf.id;
       expanded[nf.id] = true;
-      toast("已新建目录「" + name + "」");
+      toast(pid ? ("已在「" + folderName(pid) + "」下新建子目录「" + name + "」") : ("已新建目录「" + name + "」"));
     }
     closeFolderModal();
     renderAll(true);
@@ -1383,18 +1857,47 @@
   }
   function closeConfirm(){ $("confirmOverlay").classList.remove("open"); confirmAction = null; }
   $("confirmCancel").addEventListener("click", closeConfirm);
-  $("confirmOverlay").addEventListener("click", function(ev){ if(ev.target === this) closeConfirm(); });
   $("confirmOk").addEventListener("click", function(){
     var action = confirmAction;
     closeConfirm();
     if(action) action();
   });
   document.addEventListener("keydown", function(ev){
-    if((ev.ctrlKey || ev.metaKey) && (ev.key === "f" || ev.key === "F")){
-      if($("folderOverlay").classList.contains("open") || $("confirmOverlay").classList.contains("open") || ($("lockOverlay") && $("lockOverlay").classList.contains("open")) || ($("closeOverlay") && $("closeOverlay").classList.contains("open")) || ($("backupPwdOverlay") && $("backupPwdOverlay").classList.contains("open"))){
-        closeFolderModal(); closeConfirm(); closeLockModal(); if($("closeOverlay")) $("closeOverlay").classList.remove("open"); closeBackupPwdModal(); return;
-      }
+    if((ev.ctrlKey || ev.metaKey) && (ev.key === "s" || ev.key === "S")){
       ev.preventDefault();
+      if(isEditing){
+        var saveBtn = document.querySelector("[data-save]");
+        if(saveBtn) saveBtn.click();
+      }
+      return;
+    }
+    if((ev.ctrlKey || ev.metaKey) && (ev.key === "e" || ev.key === "E")){
+      if($("folderOverlay").classList.contains("open") || $("confirmOverlay").classList.contains("open") || ($("lockOverlay") && $("lockOverlay").classList.contains("open")) || ($("privacyOverlay") && $("privacyOverlay").classList.contains("open")) || ($("closeOverlay") && $("closeOverlay").classList.contains("open")) || ($("backupPwdOverlay") && $("backupPwdOverlay").classList.contains("open"))) return;
+      ev.preventDefault();
+      if(!isEditing && $("btnEdit")) $("btnEdit").click();
+      else if(isEditing && $("fContent")) $("fContent").focus();
+      return;
+    }
+    if((ev.ctrlKey || ev.metaKey) && (ev.key === "n" || ev.key === "N")){
+      if($("folderOverlay").classList.contains("open") || $("confirmOverlay").classList.contains("open") || ($("lockOverlay") && $("lockOverlay").classList.contains("open")) || ($("privacyOverlay") && $("privacyOverlay").classList.contains("open")) || ($("closeOverlay") && $("closeOverlay").classList.contains("open")) || ($("backupPwdOverlay") && $("backupPwdOverlay").classList.contains("open"))) return;
+      ev.preventDefault();
+      if($("btnNewEntry")) $("btnNewEntry").click();
+      return;
+    }
+    if((ev.ctrlKey || ev.metaKey) && ev.key === "0"){
+      ev.preventDefault();
+      applyEditorFontSize(14.5, true);
+      return;
+    }
+    if((ev.ctrlKey || ev.metaKey) && (ev.key === "p" || ev.key === "P")){
+      ev.preventDefault();
+      return;
+    }
+    if((ev.ctrlKey || ev.metaKey) && (ev.key === "f" || ev.key === "F")){
+      ev.preventDefault();
+      if($("folderOverlay").classList.contains("open") || $("confirmOverlay").classList.contains("open") || ($("lockOverlay") && $("lockOverlay").classList.contains("open")) || ($("privacyOverlay") && $("privacyOverlay").classList.contains("open")) || ($("closeOverlay") && $("closeOverlay").classList.contains("open")) || ($("backupPwdOverlay") && $("backupPwdOverlay").classList.contains("open"))){
+        closeFolderModal(); closeConfirm(); closeLockModal(); closePrivacyModal(); if($("closeOverlay")) $("closeOverlay").classList.remove("open"); closeBackupPwdModal(); return;
+      }
       openFind();
       return;
     }
@@ -1402,10 +1905,16 @@
       // 有搜索词时 Esc 先清空搜索；没搜索词时 Esc 照常关菜单/弹窗
       if(find.term){ closeFind(); return; }
       closeCtxMenu();
-      closeFolderModal(); closeConfirm();
+      closeFolderModal(); closeConfirm(); closePrivacyModal(); closeLockModal(); closeBackupPwdModal();
+      if($("closeOverlay")) $("closeOverlay").classList.remove("open");
     }
   });
   /* right-click menu: close when clicking elsewhere / losing focus */
+  document.addEventListener("contextmenu", function(ev){
+    if(ev.target.closest("input, textarea")) return;
+    if(ev.target.closest(".content-box") && String(window.getSelection() || "").trim()) return;
+    ev.preventDefault();
+  });
   document.addEventListener("click", function(ev){
     if(ctxTarget && !ev.target.closest("#ctxMenu")) closeCtxMenu();
   });
@@ -1446,8 +1955,11 @@
           toast("当前已是最新版本（v" + ((info && info.currentVersion) || "1.0.0") + "）");
           return;
         }
-        var desc = "发现新版本 v" + info.latestVersion + "（当前 v" + info.currentVersion + "）。" +
-          (info.notes ? ("\n\n" + info.notes.slice(0, 200)) : "") + "\n\n点击确定将自动下载并重启更新。";
+        var cleanNotes = info.notes
+          ? info.notes.replace(/^#{1,6}\s*(.+)$/gm, "【$1】").replace(/^-\s+/gm, "• ").replace(/\*\*(.+?)\*\*/g, "$1").slice(0, 800)
+          : "";
+        var desc = "当前版本 v" + info.currentVersion + " → 最新版本 v" + info.latestVersion +
+          (cleanNotes ? ("\n\n" + cleanNotes) : "") + "\n\n点击「立即更新」将自动下载并重启安装。";
         openConfirm("发现新版本 v" + info.latestVersion, desc, function(){
           toast("正在下载更新包，请稍候…");
           window.fileManager.installUpdate(info.downloadUrl).catch(function(err){
@@ -1477,18 +1989,119 @@
     }
   }
   if($("closeCancel")) $("closeCancel").addEventListener("click", function(){ $("closeOverlay").classList.remove("open"); });
-  if($("closeOverlay")) $("closeOverlay").addEventListener("click", function(ev){ if(ev.target === this) $("closeOverlay").classList.remove("open"); });
   if($("closeToTray")) $("closeToTray").addEventListener("click", function(){ handleCloseChoice("tray"); });
   if($("closeQuit")) $("closeQuit").addEventListener("click", function(){ handleCloseChoice("quit"); });
 
-  if($("btnLockNow")){
-    $("btnLockNow").addEventListener("click", function(){ lockPrivacy(true); });
+  function refreshPrivacyModal(){
+    var lockedFolders = folders.filter(function(f){ return Boolean(f.locked); });
+    var desc = $("privacyStatusDesc");
+    if(desc){
+      if(!lockedFolders.length){
+        desc.textContent = lockHash
+          ? "当前暂无隐私目录（可在左侧目录右键设为隐私目录）。"
+          : "尚未设置隐私目录与密码，可在左侧目录右键「设为隐私目录」。";
+      } else {
+        desc.textContent = "当前共有 " + lockedFolders.length + " 个隐私目录 · " + (privacyUnlocked ? "已解锁" : "已锁定");
+      }
+    }
+    var lockToggle = $("privacyLockToggleBtn");
+    if(lockToggle){
+      if(!lockedFolders.length){
+        lockToggle.style.display = "none";
+      } else {
+        lockToggle.style.display = "inline-flex";
+        lockToggle.textContent = privacyUnlocked ? "锁定隐私" : "解锁隐私目录";
+        lockToggle.classList.toggle("primary", !privacyUnlocked);
+      }
+    }
+    var pwdBtn = $("privacyPwdBtn");
+    if(pwdBtn){
+      pwdBtn.textContent = lockHash ? "修改隐私密码" : "设置隐私密码";
+    }
+    if($("privacyIdleSelect")) $("privacyIdleSelect").value = String(privacyIdleMs);
+    if($("privacyLockOnHide")) $("privacyLockOnHide").checked = Boolean(privacyLockOnHide);
+    if($("privacyClearSearchOnLock")) $("privacyClearSearchOnLock").checked = Boolean(privacyClearSearchOnLock);
+  }
+  function openPrivacyModal(){
+    refreshPrivacyModal();
+    if($("privacyOverlay")) $("privacyOverlay").classList.add("open");
+  }
+  function closePrivacyModal(){
+    if($("privacyOverlay")) $("privacyOverlay").classList.remove("open");
+  }
+  function savePrivacyPrefs(patch){
+    if(window.fileManager && window.fileManager.setPrefs){
+      window.fileManager.setPrefs(patch).catch(function(){});
+    }
+  }
+  if($("btnPrivacySettings")){
+    $("btnPrivacySettings").addEventListener("click", openPrivacyModal);
+  }
+  if($("privacyCloseBtn")){
+    $("privacyCloseBtn").innerHTML = I.close;
+    $("privacyCloseBtn").addEventListener("click", closePrivacyModal);
+  }
+  if($("privacyOverlay")){
+    $("privacyOverlay").addEventListener("keydown", function(ev){
+      if(ev.key === "Escape"){ ev.preventDefault(); closePrivacyModal(); }
+    });
+  }
+  if($("privacyLockToggleBtn")){
+    $("privacyLockToggleBtn").addEventListener("click", function(){
+      if(!hasLockedFolders()) return;
+      if(privacyUnlocked){
+        lockPrivacy(true);
+        closePrivacyModal();
+      } else {
+        closePrivacyModal();
+        requireUnlock(function(){
+          toast("隐私目录已解锁");
+        });
+      }
+    });
+  }
+  if($("privacyPwdBtn")){
+    $("privacyPwdBtn").addEventListener("click", function(){
+      closePrivacyModal();
+      if(lockHash){
+        openLockModal("change", "修改隐私密码", "请输入当前隐私密码并设置新密码。", function(){
+          toast("隐私密码已更新");
+        });
+      } else {
+        openLockModal("setup", "设置隐私密码", "设置隐私密码后，所有隐私目录共用此密码。", function(){
+          privacyUnlocked = true;
+          resetIdleTimer();
+          updateLockBtn();
+          toast("隐私密码已设置");
+        });
+      }
+    });
+  }
+  if($("privacyIdleSelect")){
+    $("privacyIdleSelect").addEventListener("change", function(){
+      var val = parseInt($("privacyIdleSelect").value, 10);
+      privacyIdleMs = isNaN(val) ? 900000 : Math.max(0, val);
+      resetIdleTimer();
+      savePrivacyPrefs({ privacyIdleMs: privacyIdleMs });
+      toast(privacyIdleMs > 0 ? ("无操作 " + Math.round(privacyIdleMs / 60000) + " 分钟后自动锁定") : "已关闭无操作自动锁定");
+    });
+  }
+  if($("privacyLockOnHide")){
+    $("privacyLockOnHide").addEventListener("change", function(){
+      privacyLockOnHide = Boolean($("privacyLockOnHide").checked);
+      savePrivacyPrefs({ privacyLockOnHide: privacyLockOnHide });
+    });
+  }
+  if($("privacyClearSearchOnLock")){
+    $("privacyClearSearchOnLock").addEventListener("change", function(){
+      privacyClearSearchOnLock = Boolean($("privacyClearSearchOnLock").checked);
+      savePrivacyPrefs({ privacyClearSearchOnLock: privacyClearSearchOnLock });
+    });
   }
   if($("lockCancel")){
     $("lockCancel").addEventListener("click", closeLockModal);
   }
   if($("lockOverlay")){
-    $("lockOverlay").addEventListener("click", function(ev){ if(ev.target === this) closeLockModal(); });
     $("lockOverlay").addEventListener("keydown", function(ev){
       if(ev.key === "Enter"){ ev.preventDefault(); $("lockOk").click(); }
       else if(ev.key === "Escape"){ ev.preventDefault(); closeLockModal(); }
@@ -1547,7 +2160,7 @@
           expanded[f.id] = false;
           if(selectedId){
             var cur = entryById(selectedId);
-            if(cur && cur.folderId === f.id){
+            if(cur && isEntryLocked(cur)){
               isEditing = false;
               selectedId = firstUnlockedEntryId();
             }
@@ -1568,14 +2181,6 @@
       }
     });
   }
-  if($("ctxChangePass")){
-    $("ctxChangePass").addEventListener("click", function(){
-      closeCtxMenu();
-      openLockModal("change", "修改隐私密码", "请输入当前隐私密码并设置新密码。", function(){
-        toast("隐私密码已更新");
-      });
-    });
-  }
   ["mousedown", "keydown", "input", "scroll"].forEach(function(evName){
     document.addEventListener(evName, function(){
       if(privacyUnlocked && hasLockedFolders()) resetIdleTimer();
@@ -1591,7 +2196,11 @@
       if(prefs && prefs.theme) dark = (prefs.theme === "dark");
       applyTheme();
       if(prefs && typeof prefs.sideWidth === "number") applySideWidth(prefs.sideWidth, false);
+      if(prefs && typeof prefs.editorFontSize === "number") applyEditorFontSize(prefs.editorFontSize, false);
       if(prefs && (prefs.closeAction === "tray" || prefs.closeAction === "quit")) closeActionPref = prefs.closeAction;
+      if(prefs && typeof prefs.privacyIdleMs === "number") privacyIdleMs = Math.max(0, prefs.privacyIdleMs);
+      if(prefs && typeof prefs.privacyLockOnHide === "boolean") privacyLockOnHide = prefs.privacyLockOnHide;
+      if(prefs && typeof prefs.privacyClearSearchOnLock === "boolean") privacyClearSearchOnLock = prefs.privacyClearSearchOnLock;
     }).catch(function(){});
     if(window.fileManager.getCryptoStatus){
       window.fileManager.getCryptoStatus().catch(function(){});
@@ -1606,6 +2215,7 @@
         return;
       }
       folders = (data && Array.isArray(data.folders)) ? data.folders : [];
+      normalizeFolders();
       entries = (data && Array.isArray(data.entries)) ? data.entries : [];
       lockHash = (data && typeof data.lockHash === "string") ? data.lockHash : null;
       trash = (data && data.trash && typeof data.trash === "object")
@@ -1625,7 +2235,7 @@
       dataReady = true;
       renderAll();
       if(window.fileManager && window.fileManager.onWindowHidden){
-        window.fileManager.onWindowHidden(function(){ lockPrivacy(false); });
+        window.fileManager.onWindowHidden(function(){ if(privacyLockOnHide) lockPrivacy(false); });
       }
       if(window.fileManager && window.fileManager.onCloseRequested){
         window.fileManager.onCloseRequested(function(){
