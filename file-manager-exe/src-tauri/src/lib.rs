@@ -17,8 +17,20 @@ struct AppState {
 
 fn resolve_user_data_dir(app: &tauri::AppHandle) -> PathBuf {
     if let Some(appdata) = std::env::var_os("APPDATA") {
-        let p = PathBuf::from(appdata).join("FileManager");
+        let base = PathBuf::from(appdata);
+        let p = base.join("LockNote");
         if fs::create_dir_all(&p).is_ok() {
+            // 首次切到 LockNote 目录时，自动从旧版 FileManager 目录迁入数据与密钥（保留旧目录作备份）
+            let legacy = base.join("FileManager");
+            if !p.join("data.json").exists() && legacy.join("data.json").exists() {
+                for name in ["data.json", "key.bin", "prefs.json"] {
+                    let src = legacy.join(name);
+                    let dst = p.join(name);
+                    if src.exists() && !dst.exists() {
+                        let _ = fs::copy(&src, &dst);
+                    }
+                }
+            }
             return p;
         }
     }
@@ -129,6 +141,7 @@ fn data_get(state: State<'_, AppState>) -> Value {
             "entries": data.entries,
             "lockHash": data.lock_hash,
             "trash": data.trash,
+            "todos": data.todos,
             "cryptoMode": state.store.crypto.mode.as_str()
         }),
         Err(e) => json!({
@@ -211,7 +224,7 @@ fn file_export_backup(data: Value, password: Option<String>) -> Value {
     } else {
         pretty
     };
-    save_with_dialog("记事匣备份.json", &out)
+    save_with_dialog("秘记备份.json", &out)
 }
 
 fn show_main_window(app: &tauri::AppHandle) {
@@ -243,7 +256,7 @@ pub fn run() {
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&tray_menu)
-                .tooltip("记事匣")
+                .tooltip("LockNote - 秘记")
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => show_main_window(app),
@@ -265,7 +278,9 @@ pub fn run() {
                     }
                 });
 
-            if let Some(icon) = app.default_window_icon().cloned() {
+            if let Ok(tray_icon) = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png")) {
+                tray_builder = tray_builder.icon(tray_icon);
+            } else if let Some(icon) = app.default_window_icon().cloned() {
                 tray_builder = tray_builder.icon(icon);
             }
             let _ = tray_builder.build(app);

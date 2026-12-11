@@ -363,28 +363,6 @@
   });
   $("btnImport").addEventListener("click", function(){ $("fileInput").click(); });
 
-  var editorFontSize = 14.5;
-  var fontPrefTimer = null;
-  function applyEditorFontSize(size, save){
-    var next = Math.round(Math.max(11, Math.min(28, Number(size) || 14.5)) * 10) / 10;
-    editorFontSize = next;
-    document.documentElement.style.setProperty("--editor-font-size", next + "px");
-    if(save){
-      toast("字体大小 " + next + "px");
-      if(window.fileManager && window.fileManager.setPrefs){
-        clearTimeout(fontPrefTimer);
-        fontPrefTimer = setTimeout(function(){
-          window.fileManager.setPrefs({ editorFontSize: next }).catch(function(){});
-        }, 200);
-      }
-    }
-  }
-  document.addEventListener("wheel", function(ev){
-    if(!(ev.ctrlKey || ev.metaKey)) return;
-    ev.preventDefault();
-    applyEditorFontSize(editorFontSize + (ev.deltaY < 0 ? 1 : -1), true);
-  }, { passive: false });
-
   /* ---------- resizable sidebar: drag the divider to change left width ---------- */
   var sideWidth = 320; // 默认左栏宽；拖完的宽度保存到偏好里，重启还在
   var sideMin = 200;   // 太窄看不到字
@@ -903,7 +881,7 @@
     var html = '<div class="todo-zone">' +
       '<div class="todo-entry' + (viewingTodos ? " active" : "") + '" id="btnTodoView" role="button" tabindex="0" title="查看待办事项">' +
       I.checkSquare + '<span>待办事项</span><span class="count">' + todoOpenCount + ' 未完成</span></div></div>' +
-      '<div class="app-name" id="treeRootDrop" title="将子目录拖到此处可移回根目录">记事匣</div>';
+      '<div class="app-name" id="treeRootDrop" title="将子目录拖到此处可移回根目录">秘记</div>';
     var shown = 0;
 
     function renderFolderNode(f, depth){
@@ -1385,11 +1363,6 @@
       if($("btnNewEntry")) $("btnNewEntry").click();
       return;
     }
-    if((ev.ctrlKey || ev.metaKey) && ev.key === "0"){
-      ev.preventDefault();
-      applyEditorFontSize(14.5, true);
-      return;
-    }
     if((ev.ctrlKey || ev.metaKey) && (ev.key === "p" || ev.key === "P")){
       ev.preventDefault();
       return;
@@ -1452,7 +1425,7 @@
     } else {
       var blob = new Blob([JSON.stringify({ folders:folders, entries:entries, lockHash:lockHash, trash:trash, todos:todos }, null, 2)], { type:"application/json;charset=utf-8" });
       var a = document.createElement("a");
-      a.href = URL.createObjectURL(blob); a.download = "记事匣备份.json";
+      a.href = URL.createObjectURL(blob); a.download = "秘记备份.json";
       document.body.appendChild(a); a.click(); document.body.removeChild(a);
       setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
       toast("备份已导出，下次用「导入」恢复");
@@ -1563,12 +1536,15 @@
       var editing = editingTodoId === t.id;
       var textHtml = editing
         ? '<input class="todo-edit-input" type="text" value="' + esc(t.text) + '" aria-label="编辑待办" />'
-        : '<span class="todo-text" title="双击编辑">' + esc(t.text) + '</span>';
-      return '<div class="todo-item' + (t.done ? " done" : "") + '" data-todo="' + t.id + '">' +
+        : '<span class="todo-text" title="双击或点右侧按钮编辑">' + esc(t.text) + '</span>';
+      return '<div class="todo-item' + (t.done ? " done" : "") + (editing ? " editing" : "") + '" data-todo="' + t.id + '">' +
         '<span class="todo-grip" title="拖动排序">' + I.grip + '</span>' +
         '<button class="todo-check" type="button" data-todo-toggle="' + t.id + '" aria-label="' + (t.done ? "恢复未完成" : "标记完成") + '">' + I.check + '</button>' +
         textHtml +
-        '<button class="todo-del" type="button" data-todo-del="' + t.id + '" title="删除" aria-label="删除待办">' + I.close + '</button>' +
+        '<div class="todo-actions">' +
+          '<button class="todo-act" type="button" data-todo-edit="' + t.id + '" title="编辑" aria-label="编辑待办">' + I.edit + '</button>' +
+          '<button class="todo-act todo-del" type="button" data-todo-del="' + t.id + '" title="删除" aria-label="删除待办">' + I.close + '</button>' +
+        '</div>' +
       '</div>';
     }
 
@@ -1629,6 +1605,17 @@
         renderAll(true);
       });
     });
+    function startEditTodo(id){
+      editingTodoId = id;
+      renderEditor();
+      var input = panel.querySelector(".todo-edit-input");
+      if(input){ input.focus(); input.select(); }
+    }
+    Array.prototype.forEach.call(panel.querySelectorAll("[data-todo-edit]"), function(btn){
+      btn.addEventListener("click", function(){
+        startEditTodo(btn.getAttribute("data-todo-edit"));
+      });
+    });
     Array.prototype.forEach.call(panel.querySelectorAll("[data-todo-del]"), function(btn){
       btn.addEventListener("click", function(){
         var t = todoById(btn.getAttribute("data-todo-del"));
@@ -1646,10 +1633,7 @@
       var id = row.getAttribute("data-todo");
       var textEl = row.querySelector(".todo-text");
       if(textEl) textEl.addEventListener("dblclick", function(){
-        editingTodoId = id;
-        renderEditor();
-        var input = panel.querySelector(".todo-edit-input");
-        if(input){ input.focus(); input.select(); }
+        startEditTodo(id);
       });
       var editInput = row.querySelector(".todo-edit-input");
       if(editInput){
@@ -1756,7 +1740,7 @@
       if(window.fileManager){
         window.fileManager.exportTxt(name, d.content).then(function(r){
           if(r && r.error) toast("加密不可用，导出已取消");
-          else toast(r && r.saved ? "已加密导出 txt（记事本打开是密文，用记事匣导入才能看）" : "已取消导出");
+          else toast(r && r.saved ? "已加密导出 txt（记事本打开是密文，用秘记导入才能看）" : "已取消导出");
         }).catch(function(){ toast("导出失败"); });
       } else {
         var blob = new Blob([d.content], { type:"text/plain;charset=utf-8" });
@@ -1961,11 +1945,6 @@
       if($("btnNewEntry")) $("btnNewEntry").click();
       return;
     }
-    if((ev.ctrlKey || ev.metaKey) && ev.key === "0"){
-      ev.preventDefault();
-      applyEditorFontSize(14.5, true);
-      return;
-    }
     if((ev.ctrlKey || ev.metaKey) && (ev.key === "p" || ev.key === "P")){
       ev.preventDefault();
       return;
@@ -2102,6 +2081,7 @@
     if(okBtn){ okBtn.textContent = "删除"; okBtn.classList.remove("primary"); okBtn.classList.add("danger-solid"); }
     confirmAction = action;
     $("confirmOverlay").classList.add("open");
+    setTimeout(function(){ if(okBtn) okBtn.focus(); }, 20);
   }
   function closeConfirm(){ $("confirmOverlay").classList.remove("open"); confirmAction = null; }
   $("confirmCancel").addEventListener("click", closeConfirm);
@@ -2132,11 +2112,6 @@
       if($("btnNewEntry")) $("btnNewEntry").click();
       return;
     }
-    if((ev.ctrlKey || ev.metaKey) && ev.key === "0"){
-      ev.preventDefault();
-      applyEditorFontSize(14.5, true);
-      return;
-    }
     if((ev.ctrlKey || ev.metaKey) && (ev.key === "p" || ev.key === "P")){
       ev.preventDefault();
       return;
@@ -2147,6 +2122,13 @@
         closeFolderModal(); closeConfirm(); closeLockModal(); closePrivacyModal(); if($("closeOverlay")) $("closeOverlay").classList.remove("open"); closeBackupPwdModal(); return;
       }
       openFind();
+      return;
+    }
+    if(ev.key === "Enter" && !ev.isComposing && $("confirmOverlay") && $("confirmOverlay").classList.contains("open")){
+      if(document.activeElement !== $("confirmCancel")){
+        ev.preventDefault();
+        if($("confirmOk")) $("confirmOk").click();
+      }
       return;
     }
     if(ev.key === "Escape"){
@@ -2298,7 +2280,14 @@
   }
   if($("privacyOverlay")){
     $("privacyOverlay").addEventListener("keydown", function(ev){
-      if(ev.key === "Escape"){ ev.preventDefault(); closePrivacyModal(); }
+      if(ev.key === "Enter" && !ev.isComposing && $("confirmOverlay") && $("confirmOverlay").classList.contains("open")){
+      if(document.activeElement !== $("confirmCancel")){
+        ev.preventDefault();
+        if($("confirmOk")) $("confirmOk").click();
+      }
+      return;
+    }
+    if(ev.key === "Escape"){ ev.preventDefault(); closePrivacyModal(); }
     });
   }
   if($("privacyLockToggleBtn")){
@@ -2451,7 +2440,6 @@
       if(prefs && prefs.theme) dark = (prefs.theme === "dark");
       applyTheme();
       if(prefs && typeof prefs.sideWidth === "number") applySideWidth(prefs.sideWidth, false);
-      if(prefs && typeof prefs.editorFontSize === "number") applyEditorFontSize(prefs.editorFontSize, false);
       if(prefs && (prefs.closeAction === "tray" || prefs.closeAction === "quit")) closeActionPref = prefs.closeAction;
       if(prefs && typeof prefs.privacyIdleMs === "number") privacyIdleMs = Math.max(0, prefs.privacyIdleMs);
       if(prefs && typeof prefs.privacyLockOnHide === "boolean") privacyLockOnHide = prefs.privacyLockOnHide;

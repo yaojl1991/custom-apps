@@ -70,6 +70,14 @@ pub struct TrashData {
     pub entries: Vec<TrashEntry>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct TodoItem {
+    pub id: String,
+    pub text: String,
+    #[serde(default)]
+    pub done: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StoreData {
     pub folders: Vec<Folder>,
@@ -78,6 +86,8 @@ pub struct StoreData {
     pub lock_hash: Option<String>,
     #[serde(default)]
     pub trash: TrashData,
+    #[serde(default)]
+    pub todos: Vec<TodoItem>,
 }
 
 pub fn seed_data() -> StoreData {
@@ -90,6 +100,7 @@ pub fn seed_data() -> StoreData {
         ],
         lock_hash: None,
         trash: TrashData::default(),
+        todos: Vec::new(),
         entries: vec![
             Entry {
                 id: "e1".into(),

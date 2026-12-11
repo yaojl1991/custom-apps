@@ -133,6 +133,9 @@ class DataStore {
     const clean = {
       folders: Array.isArray(data.folders) ? data.folders : [],
       entries: Array.isArray(data.entries) ? data.entries : [],
+      lockHash: typeof data.lockHash === 'string' ? data.lockHash : null,
+      trash: data.trash && typeof data.trash === 'object' ? data.trash : { folders: [], entries: [] },
+      todos: Array.isArray(data.todos) ? data.todos : [],
     };
     const cipher = this.crypto.encrypt(JSON.stringify(clean, null, 2)); // 失败时抛错，不写明文
     const tmp = this.file + '.tmp';
