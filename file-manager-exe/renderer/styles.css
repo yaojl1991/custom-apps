@@ -318,15 +318,16 @@
   .folder-row.locked .lock-badge{color:var(--accent)}
   .pill.lock-pill{gap:6px;padding:0 12px}
   .trash-entry{
-    position:relative;display:flex;align-items:center;gap:8px;margin-top:12px;padding:9px 12px;border-radius:12px;
-    color:var(--muted);cursor:pointer;font-size:13.5px;user-select:none;transition:background .15s,color .15s;
+    position:relative;display:flex;align-items:center;gap:8px;margin-top:12px;padding:9px 12px;border-radius:14px;
+    color:var(--ink);cursor:pointer;font-size:14.5px;user-select:none;transition:background .15s,color .15s;
   }
-  .trash-entry:hover{background:var(--card-hover);color:var(--ink)}
-  .trash-entry.active{background:var(--chip);color:var(--ink);font-weight:700}
+  .trash-entry:hover{background:var(--chip)}
+  .trash-entry.active{background:var(--primary);color:var(--primary-ink);font-weight:700}
+  .trash-entry.active .count{background:rgba(127,127,127,.35);color:inherit}
   .trash-entry.drop-before::before{
     content:"";position:absolute;left:10px;right:10px;top:-6px;height:2.5px;border-radius:999px;background:var(--accent);pointer-events:none;
   }
-  .trash-entry .count{margin-left:auto;font-size:12px;opacity:.8}
+  .trash-entry .count{margin-left:auto}
   .trash-list{display:flex;flex-direction:column;gap:10px;padding:4px 0 24px}
   .trash-item{
     display:flex;align-items:center;justify-content:space-between;gap:12px;

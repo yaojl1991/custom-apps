@@ -8,7 +8,7 @@ const GITHUB_RELEASES_API: &str = "https://api.github.com/repos/yaojl1991/custom
 const TAG_PREFIX: &str = "fm-v";
 const ASSET_PREFIX: &str = "file-manager-";
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 struct GhAsset {
     name: String,
     browser_download_url: String,
@@ -94,8 +94,18 @@ pub async fn check_for_update() -> Result<UpdateInfo, String> {
     let has_update = parse_semver(&latest) > parse_semver(CURRENT_VERSION);
     let asset = rel
         .assets
-        .into_iter()
-        .find(|a| a.name == "file-manager.exe" || (a.name.starts_with(ASSET_PREFIX) && a.name.ends_with(".exe")));
+        .iter()
+        .find(|a| {
+            a.name.eq_ignore_ascii_case("LockNote.exe")
+                || (a.name.starts_with("LockNote-") && a.name.ends_with(".exe"))
+        })
+        .or_else(|| {
+            rel.assets.iter().find(|a| {
+                a.name == "file-manager.exe"
+                    || (a.name.starts_with(ASSET_PREFIX) && a.name.ends_with(".exe"))
+            })
+        })
+        .cloned();
 
     let (download_url, asset_name) = match asset {
         Some(a) => (a.browser_download_url, a.name),
