@@ -2023,6 +2023,13 @@
     if($("privacyClearSearchOnLock")) $("privacyClearSearchOnLock").checked = Boolean(privacyClearSearchOnLock);
   }
   function openPrivacyModal(){
+    if(lockHash && !privacyUnlocked){
+      requireUnlock(function(){
+        refreshPrivacyModal();
+        if($("privacyOverlay")) $("privacyOverlay").classList.add("open");
+      });
+      return;
+    }
     refreshPrivacyModal();
     if($("privacyOverlay")) $("privacyOverlay").classList.add("open");
   }
