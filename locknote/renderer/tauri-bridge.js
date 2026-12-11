@@ -17,6 +17,8 @@
     decryptText: (text, password) => invoke('file_decrypt_text', { text, password }),
     getCryptoStatus: () => invoke('crypto_status'),
     openDataDir: () => invoke('open_data_dir'),
+    getPortableStatus: () => invoke('portable_status'),
+    setPortableMode: (enable) => invoke('portable_set', { enable: Boolean(enable) }),
     onWindowHidden: (cb) => {
       if (window.__TAURI__ && window.__TAURI__.event && window.__TAURI__.event.listen) {
         return window.__TAURI__.event.listen('window-hidden', () => cb());

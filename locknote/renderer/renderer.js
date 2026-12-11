@@ -2251,6 +2251,20 @@
     if($("privacyIdleSelect")) $("privacyIdleSelect").value = String(privacyIdleMs);
     if($("privacyLockOnHide")) $("privacyLockOnHide").checked = Boolean(privacyLockOnHide);
     if($("privacyClearSearchOnLock")) $("privacyClearSearchOnLock").checked = Boolean(privacyClearSearchOnLock);
+    refreshPortableStatus();
+  }
+  function refreshPortableStatus(){
+    var toggle = $("portableModeToggle");
+    var hint = $("portablePathHint");
+    if(!toggle || !window.fileManager || !window.fileManager.getPortableStatus) return;
+    window.fileManager.getPortableStatus().then(function(st){
+      if(!st) return;
+      toggle.checked = Boolean(st.portable);
+      if(hint){
+        hint.textContent = st.dataDir ? ("当前目录：" + st.dataDir) : "";
+        hint.title = st.dataDir || "";
+      }
+    }).catch(function(){});
   }
   function openPrivacyModal(){
     if(lockHash && !privacyUnlocked){
@@ -2340,6 +2354,39 @@
     $("privacyClearSearchOnLock").addEventListener("change", function(){
       privacyClearSearchOnLock = Boolean($("privacyClearSearchOnLock").checked);
       savePrivacyPrefs({ privacyClearSearchOnLock: privacyClearSearchOnLock });
+    });
+  }
+  if($("portableModeToggle")){
+    $("portableModeToggle").addEventListener("change", function(){
+      var el = $("portableModeToggle");
+      var want = Boolean(el.checked);
+      if(!window.fileManager || !window.fileManager.setPortableMode){
+        el.checked = !want;
+        return;
+      }
+      el.disabled = true;
+      window.fileManager.setPortableMode(want).then(function(res){
+        el.disabled = false;
+        if(!res || !res.ok){
+          el.checked = !want;
+          if(res && res.error === "write-denied"){
+            toast("程序所在目录无写入权限，请移至普通文件夹后再开启");
+          } else {
+            toast("切换便携模式失败");
+          }
+          return;
+        }
+        el.checked = Boolean(res.portable);
+        if($("portablePathHint")){
+          $("portablePathHint").textContent = res.dataDir ? ("当前目录：" + res.dataDir) : "";
+          $("portablePathHint").title = res.dataDir || "";
+        }
+        toast(res.portable ? "已开启便携模式，数据已同步至 LockNoteData" : "已关闭便携模式，数据已切回系统目录");
+      }).catch(function(){
+        el.disabled = false;
+        el.checked = !want;
+        toast("切换便携模式失败");
+      });
     });
   }
   if($("lockCancel")){

@@ -4,18 +4,27 @@ mod updater;
 
 use serde_json::{json, Map, Value};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::RwLock;
 use store::{DataStore, StoreData};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, Manager, State, WindowEvent};
 
-struct AppState {
+const PORTABLE_MARKER: &str = ".locknote-portable";
+const STORE_FILES: [&str; 3] = ["data.json", "key.bin", "prefs.json"];
+
+struct StoreRuntime {
     store: DataStore,
     data_dir: PathBuf,
+    portable: bool,
 }
 
-fn resolve_user_data_dir(app: &tauri::AppHandle) -> PathBuf {
+struct AppState {
+    runtime: RwLock<StoreRuntime>,
+}
+
+fn resolve_appdata_dir(app: &tauri::AppHandle) -> PathBuf {
     if let Some(appdata) = std::env::var_os("APPDATA") {
         let base = PathBuf::from(appdata);
         let p = base.join("LockNote");
@@ -23,7 +32,7 @@ fn resolve_user_data_dir(app: &tauri::AppHandle) -> PathBuf {
             // 首次切到 LockNote 目录时，自动从旧版 FileManager 目录迁入数据与密钥（保留旧目录作备份）
             let legacy = base.join("FileManager");
             if !p.join("data.json").exists() && legacy.join("data.json").exists() {
-                for name in ["data.json", "key.bin", "prefs.json"] {
+                for name in STORE_FILES {
                     let src = legacy.join(name);
                     let dst = p.join(name);
                     if src.exists() && !dst.exists() {
@@ -37,6 +46,33 @@ fn resolve_user_data_dir(app: &tauri::AppHandle) -> PathBuf {
     app.path()
         .app_data_dir()
         .unwrap_or_else(|_| PathBuf::from("."))
+}
+
+fn resolve_portable_dir() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let parent = exe.parent()?;
+    Some(parent.join("LockNoteData"))
+}
+
+fn resolve_initial_data_dir(app: &tauri::AppHandle) -> (PathBuf, bool) {
+    if let Some(portable_dir) = resolve_portable_dir() {
+        if portable_dir.join(PORTABLE_MARKER).exists() {
+            return (portable_dir, true);
+        }
+    }
+    (resolve_appdata_dir(app), false)
+}
+
+fn copy_store_files(from: &Path, to: &Path) -> Result<(), String> {
+    fs::create_dir_all(to).map_err(|e| e.to_string())?;
+    for name in STORE_FILES {
+        let src = from.join(name);
+        let dst = to.join(name);
+        if src.exists() {
+            fs::copy(&src, &dst).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
 }
 
 fn open_dir_in_explorer(dir: &PathBuf) -> Result<(), String> {
@@ -112,37 +148,100 @@ fn app_quit(app: tauri::AppHandle) {
 
 #[tauri::command]
 fn open_data_dir(state: State<'_, AppState>) -> Value {
-    match open_dir_in_explorer(&state.data_dir) {
-        Ok(()) => json!({ "ok": true, "path": state.data_dir.to_string_lossy() }),
+    let dir = state.runtime.read().map(|rt| rt.data_dir.clone()).unwrap_or_else(|_| PathBuf::from("."));
+    match open_dir_in_explorer(&dir) {
+        Ok(()) => json!({ "ok": true, "path": dir.to_string_lossy() }),
         Err(_) => json!({ "ok": false, "error": "open-failed" }),
     }
 }
 
 #[tauri::command]
+fn portable_status(state: State<'_, AppState>) -> Value {
+    let rt = state.runtime.read().expect("runtime lock poisoned");
+    json!({
+        "portable": rt.portable,
+        "dataDir": rt.data_dir.to_string_lossy(),
+        "portableDir": resolve_portable_dir().map(|p| p.to_string_lossy().to_string()).unwrap_or_default()
+    })
+}
+
+#[tauri::command]
+fn portable_set(app: tauri::AppHandle, state: State<'_, AppState>, enable: bool) -> Value {
+    let mut rt = match state.runtime.write() {
+        Ok(guard) => guard,
+        Err(_) => return json!({ "ok": false, "error": "lock-failed" }),
+    };
+    if enable == rt.portable {
+        return json!({
+            "ok": true,
+            "portable": rt.portable,
+            "dataDir": rt.data_dir.to_string_lossy()
+        });
+    }
+    if enable {
+        let Some(portable_dir) = resolve_portable_dir() else {
+            return json!({ "ok": false, "error": "no-exe-dir" });
+        };
+        if fs::create_dir_all(&portable_dir).is_err() {
+            return json!({ "ok": false, "error": "write-denied" });
+        }
+        if fs::write(portable_dir.join(PORTABLE_MARKER), "LockNote Portable Mode\n").is_err() {
+            return json!({ "ok": false, "error": "write-denied" });
+        }
+        if copy_store_files(&rt.data_dir, &portable_dir).is_err() {
+            let _ = fs::remove_file(portable_dir.join(PORTABLE_MARKER));
+            return json!({ "ok": false, "error": "copy-failed" });
+        }
+        rt.store = DataStore::new(&portable_dir);
+        rt.data_dir = portable_dir;
+        rt.portable = true;
+    } else {
+        let appdata_dir = resolve_appdata_dir(&app);
+        if copy_store_files(&rt.data_dir, &appdata_dir).is_err() {
+            return json!({ "ok": false, "error": "copy-failed" });
+        }
+        let _ = fs::remove_file(rt.data_dir.join(PORTABLE_MARKER));
+        rt.store = DataStore::new(&appdata_dir);
+        rt.data_dir = appdata_dir;
+        rt.portable = false;
+    }
+    json!({
+        "ok": true,
+        "portable": rt.portable,
+        "dataDir": rt.data_dir.to_string_lossy()
+    })
+}
+
+#[tauri::command]
 fn prefs_get(state: State<'_, AppState>) -> Map<String, Value> {
-    state.store.load_prefs()
+    state.runtime.read().map(|rt| rt.store.load_prefs()).unwrap_or_default()
 }
 
 #[tauri::command]
 fn prefs_set(state: State<'_, AppState>, patch: Map<String, Value>) -> Map<String, Value> {
-    state.store.save_prefs(patch)
+    state.runtime.read().map(|rt| rt.store.save_prefs(patch)).unwrap_or_default()
 }
 
 #[tauri::command]
 fn crypto_status(state: State<'_, AppState>) -> Value {
-    json!({ "mode": state.store.crypto.mode.as_str() })
+    let mode = state.runtime.read().map(|rt| rt.store.crypto.mode.as_str()).unwrap_or("unknown");
+    json!({ "mode": mode })
 }
 
 #[tauri::command]
 fn data_get(state: State<'_, AppState>) -> Value {
-    match state.store.load_data() {
+    let rt = match state.runtime.read() {
+        Ok(guard) => guard,
+        Err(_) => return json!({ "error": "lock-failed" }),
+    };
+    match rt.store.load_data() {
         Ok(data) => json!({
             "folders": data.folders,
             "entries": data.entries,
             "lockHash": data.lock_hash,
             "trash": data.trash,
             "todos": data.todos,
-            "cryptoMode": state.store.crypto.mode.as_str()
+            "cryptoMode": rt.store.crypto.mode.as_str()
         }),
         Err(e) => json!({
             "error": if e == "encryption-unavailable" { "encryption-unavailable" } else { "decrypt-failed" }
@@ -152,7 +251,11 @@ fn data_get(state: State<'_, AppState>) -> Value {
 
 #[tauri::command]
 fn data_save(state: State<'_, AppState>, data: StoreData) -> Value {
-    match state.store.save_data(&data) {
+    let rt = match state.runtime.read() {
+        Ok(guard) => guard,
+        Err(_) => return json!({ "ok": false, "error": "lock-failed" }),
+    };
+    match rt.store.save_data(&data) {
         Ok(()) => json!({ "ok": true }),
         Err(e) => json!({
             "ok": false,
@@ -173,7 +276,11 @@ fn file_decrypt_text(state: State<'_, AppState>, text: String, password: Option<
             Err(e) => json!({ "ok": false, "error": e }),
         };
     }
-    match state.store.crypto.decrypt(&text) {
+    let rt = match state.runtime.read() {
+        Ok(guard) => guard,
+        Err(_) => return json!({ "ok": false, "error": "lock-failed" }),
+    };
+    match rt.store.crypto.decrypt(&text) {
         Ok(out) => json!({ "ok": true, "text": out }),
         Err(_) => json!({ "ok": false, "error": "decrypt-failed" }),
     }
@@ -242,10 +349,13 @@ pub fn run() {
             show_main_window(app);
         }))
         .setup(|app| {
-            let user_dir = resolve_user_data_dir(app.handle());
+            let (user_dir, is_portable) = resolve_initial_data_dir(app.handle());
             app.manage(AppState {
-                store: DataStore::new(&user_dir),
-                data_dir: user_dir.clone(),
+                runtime: RwLock::new(StoreRuntime {
+                    store: DataStore::new(&user_dir),
+                    data_dir: user_dir,
+                    portable: is_portable,
+                }),
             });
 
             let show_item = MenuItem::with_id(app, "show", "打开 / 显示", true, None::<&str>)?;
@@ -262,7 +372,9 @@ pub fn run() {
                     "show" => show_main_window(app),
                     "open_dir" => {
                         let state = app.state::<AppState>();
-                        let _ = open_dir_in_explorer(&state.data_dir);
+                        if let Ok(rt) = state.runtime.read() {
+                            let _ = open_dir_in_explorer(&rt.data_dir);
+                        };
                     }
                     "quit" => app.exit(0),
                     _ => {}
@@ -302,6 +414,8 @@ pub fn run() {
             file_export_txt,
             file_export_backup,
             open_data_dir,
+            portable_status,
+            portable_set,
             app_version,
             update_check,
             update_install,
