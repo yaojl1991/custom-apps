@@ -25,7 +25,10 @@
     plus: icon('<path d="M12 5v14M5 12h14"/>',17),
     lock: icon('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',14),
     unlock: icon('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/>',14),
-    close: icon('<path d="M18 6 6 18M6 6l12 12"/>',16)
+    close: icon('<path d="M18 6 6 18M6 6l12 12"/>',16),
+    checkSquare: icon('<rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8.5 12.5 2.5 2.5 5-5.5"/>',16),
+    grip: icon('<circle cx="9" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="1" fill="currentColor" stroke="none"/>',14),
+    check: icon('<path d="m4.5 12.5 5 5 10-11"/>',13)
   };
 
   /* ---------- state (in-memory; sample entries are generic) ---------- */
@@ -54,6 +57,11 @@
   var idleLockTimer = null;
   var trash = { folders: [], entries: [] };
   var viewingTrash = false;
+  var todos = [];            // { id, text, done }，与 folders/entries 一起存进加密 data.json
+  var viewingTodos = false;  // 右栏当前显示待办清单（点左栏待办事项条目进入，点文件/目录退出）
+  var todoDoneOpen = true;   // 已完成区是否展开
+  var editingTodoId = null;  // 正在双击编辑的待办 id
+  var dragTodoId = null;     // 正在拖的待办 id
 
   function isOpen(id){ return expanded[id] !== false; }
 
@@ -494,6 +502,12 @@
                 entries: Array.isArray(data.trash.entries) ? data.trash.entries : []
               };
             }
+            if(Array.isArray(data.todos)){
+              todos = data.todos.map(function(t){
+                t = t || {};
+                return { id: uid("t"), text: String(t.text || ""), done: Boolean(t.done) };
+              }).filter(function(t){ return t.text; });
+            }
             if(!folderById("f-uncat")) folders.push({ id:"f-uncat", name:"未分类", system:true, locked:false });
             entries = data.entries.map(function(e){
               e = e || {};
@@ -514,6 +528,8 @@
             });
             expanded = {};
             isEditing = false;
+            viewingTodos = false;
+            viewingTrash = false;
             selectedId = entries.length ? entries[0].id : null;
             currentFolderId = entries.length ? entries[0].folderId : folders[0].id;
             renderAll(true);
@@ -522,18 +538,24 @@
           }
         }catch(err){ /* not a backup file: fall through and import as text */ }
       }
-      var entry = {
-        id: uid("e"), folderId: currentFolderId,
-        title: file.name.replace(/\.[^.]+$/, "") || file.name,
-        content: String(text || ""), updated:"刚刚"
+      var doImport = function(){
+        var entry = {
+          id: uid("e"), folderId: currentFolderId,
+          title: file.name.replace(/\.[^.]+$/, "") || file.name,
+          content: String(text || ""), updated:"刚刚"
+        };
+        entries.unshift(entry);
+        expanded[currentFolderId] = true;
+        viewingTrash = false;
+        viewingTodos = false;
+        isEditing = false;
+        selectedId = entry.id;
+        renderAll(true);
+        toast("已导入「" + file.name + "」到「" + folderName(currentFolderId) + "」");
       };
-      entries.unshift(entry);
-      expanded[currentFolderId] = true;
-      viewingTrash = false;
-      isEditing = false;
-      selectedId = entry.id;
-      renderAll(true);
-      toast("已导入「" + file.name + "」到「" + folderName(currentFolderId) + "」");
+      // 落点目录锁定时先解锁再导入，取消解锁则不导入
+      if(isFolderLocked(folderById(currentFolderId))) requireUnlock(doImport);
+      else doImport();
   }
 
   /* ---------- inline rename in the left tree ---------- */
@@ -877,7 +899,11 @@
     return childFoldersOf(f.id).some(folderMatchesSearch);
   }
   function renderTree(){
-    var html = '<div class="app-name" id="treeRootDrop" title="将子目录拖到此处可移回根目录">文件管理器</div>';
+    var todoOpenCount = todos.filter(function(t){ return !t.done; }).length;
+    var html = '<div class="todo-zone">' +
+      '<div class="todo-entry' + (viewingTodos ? " active" : "") + '" id="btnTodoView" role="button" tabindex="0" title="查看待办事项">' +
+      I.checkSquare + '<span>待办事项</span><span class="count">' + todoOpenCount + ' 未完成</span></div></div>' +
+      '<div class="app-name" id="treeRootDrop" title="将子目录拖到此处可移回根目录">记事匣</div>';
     var shown = 0;
 
     function renderFolderNode(f, depth){
@@ -957,6 +983,7 @@
         if(renaming) cancelRename();
         closeCtxMenu();
         viewingTrash = true;
+        viewingTodos = false;
         selectedFolderId = null;
         isEditing = false;
         renderTree();
@@ -981,6 +1008,23 @@
         var fid = dragFolderId;
         dragFolderId = null;
         moveFolderToRoot(fid);
+      });
+    }
+
+    var todoBtn = $("btnTodoView");
+    if(todoBtn){
+      todoBtn.addEventListener("click", function(){
+        if(renaming) cancelRename();
+        closeCtxMenu();
+        viewingTodos = true;
+        viewingTrash = false;
+        selectedFolderId = null;
+        isEditing = false;
+        renderTree();
+        renderEditor();
+      });
+      todoBtn.addEventListener("keydown", function(ev){
+        if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); todoBtn.click(); }
       });
     }
 
@@ -1048,7 +1092,10 @@
             currentFolderId = key;
             selectedFolderId = key;
             expanded[key] = true;
+            viewingTodos = false;
+            viewingTrash = false;
             renderTree();
+            renderEditor();
             toast("隐私目录已解锁");
           });
           return;
@@ -1057,13 +1104,15 @@
         selectedFolderId = key;   // left-click only selects / expands the directory
         expanded[key] = !isOpen(key);
         viewingTrash = false;
+        if(viewingTodos){ viewingTodos = false; renderEditor(); }
         renderTree();
       });
       row.addEventListener("contextmenu", function(ev){
         ev.preventDefault();
         // “未分类”也能右键改名/删除，不再拦
         if(renaming) cancelRename();
-        currentFolderId = key;
+        // 锁定目录右键只选中、不设为当前目录，否则点「新建文件」/导入会往锁定目录里加
+        if(!isFolderLocked(folderById(key))) currentFolderId = key;
         selectedFolderId = key;
         renderTree();
         openCtxMenu("folder", key, ev.clientX, ev.clientY);
@@ -1185,6 +1234,7 @@
         if(renaming) cancelRename();
         closeCtxMenu();
         viewingTrash = false;
+        viewingTodos = false;
         isEditing = false;
         selectedId = id;          // left-click only selects the file and shows its content
         selectedFolderId = null;
@@ -1392,7 +1442,7 @@
         "建议设置一个备份口令（换电脑导入时输入此口令即可恢复）；留空则导出明文 JSON。",
         "备份口令（可留空）",
         function(pwd){
-          window.fileManager.exportBackup({ folders: folders, entries: entries, lockHash: lockHash, trash: trash }, pwd).then(function(r){
+          window.fileManager.exportBackup({ folders: folders, entries: entries, lockHash: lockHash, trash: trash, todos: todos }, pwd).then(function(r){
             if(r && r.error) toast("导出失败");
             else if(r && r.saved) toast(pwd ? "备份已用口令加密导出，换电脑凭口令即可导入" : "备份已导出（明文 JSON）");
             else toast("已取消导出");
@@ -1400,9 +1450,9 @@
         }
       );
     } else {
-      var blob = new Blob([JSON.stringify({ folders:folders, entries:entries }, null, 2)], { type:"application/json;charset=utf-8" });
+      var blob = new Blob([JSON.stringify({ folders:folders, entries:entries, lockHash:lockHash, trash:trash, todos:todos }, null, 2)], { type:"application/json;charset=utf-8" });
       var a = document.createElement("a");
-      a.href = URL.createObjectURL(blob); a.download = "文件管理器备份.json";
+      a.href = URL.createObjectURL(blob); a.download = "记事匣备份.json";
       document.body.appendChild(a); a.click(); document.body.removeChild(a);
       setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
       toast("备份已导出，下次用「导入」恢复");
@@ -1481,8 +1531,195 @@
     });
   }
 
+  /* ---------- todo list (right pane, entered from the left todo entry) ---------- */
+  function renderTodoView(panel){
+    function todoById(id){ return todos.filter(function(t){ return t.id === id; })[0] || null; }
+    var open = todos.filter(function(t){ return !t.done; });
+    var done = todos.filter(function(t){ return t.done; });
+    var total = todos.length;
+    var pct = total ? Math.round(done.length / total * 100) : 0;
+
+    var head =
+      '<div class="ed-head">' +
+        '<div class="todo-head-main">' +
+          '<div class="todo-title">' + I.checkSquare + '<span>待办事项</span>' +
+            '<span class="count">' + open.length + ' 未完成</span></div>' +
+          '<div class="todo-progress-wrap">' +
+            '<div class="todo-progress"><div class="todo-progress-bar" style="width:' + pct + '%"></div></div>' +
+            '<span class="todo-progress-text">已完成 ' + done.length + '/' + total + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="ed-top-actions" style="margin-left:auto">' +
+          (done.length ? '<button class="btn small" type="button" id="btnClearDoneTodos">清除已完成</button>' : '') +
+        '</div>' +
+      '</div>';
+    var addRow =
+      '<div class="todo-add">' +
+        '<input id="todoAddInput" type="text" placeholder="添加待办，回车确认" aria-label="添加待办" autocomplete="off" />' +
+        '<button class="todo-add-btn" type="button" id="btnAddTodo" title="添加待办" aria-label="添加待办">' + I.plus + '</button>' +
+      '</div>';
+
+    function itemHtml(t){
+      var editing = editingTodoId === t.id;
+      var textHtml = editing
+        ? '<input class="todo-edit-input" type="text" value="' + esc(t.text) + '" aria-label="编辑待办" />'
+        : '<span class="todo-text" title="双击编辑">' + esc(t.text) + '</span>';
+      return '<div class="todo-item' + (t.done ? " done" : "") + '" data-todo="' + t.id + '">' +
+        '<span class="todo-grip" title="拖动排序">' + I.grip + '</span>' +
+        '<button class="todo-check" type="button" data-todo-toggle="' + t.id + '" aria-label="' + (t.done ? "恢复未完成" : "标记完成") + '">' + I.check + '</button>' +
+        textHtml +
+        '<button class="todo-del" type="button" data-todo-del="' + t.id + '" title="删除" aria-label="删除待办">' + I.close + '</button>' +
+      '</div>';
+    }
+
+    var listHtml;
+    if(!total){
+      listHtml = '<div class="todo-empty"><strong>还没有待办</strong>在上面输入框里添加第一条吧。</div>';
+    } else {
+      listHtml = open.map(itemHtml).join("");
+      if(!open.length) listHtml += '<div class="todo-all-done">都完成了，干得漂亮。</div>';
+      if(done.length){
+        listHtml += '<div class="todo-done-head" id="todoDoneHead" role="button" tabindex="0" aria-expanded="' + todoDoneOpen + '">' +
+          '<span class="chev' + (todoDoneOpen ? " open" : "") + '">' + I.chev + '</span>' +
+          '<span>已完成 ' + done.length + '</span><span class="todo-done-line"></span></div>';
+        if(todoDoneOpen) listHtml += done.map(itemHtml).join("");
+      }
+    }
+    panel.innerHTML = head + addRow +
+      '<div class="editor-scroll"><div class="todo-card">' + listHtml + '</div></div>';
+
+    var addInput = $("todoAddInput");
+    function addTodo(){
+      var text = addInput.value.trim();
+      if(!text){ addInput.focus(); return; }
+      todos.unshift({ id: uid("t"), text: text, done: false });
+      renderAll(true);
+      var input = $("todoAddInput");
+      if(input) input.focus();
+    }
+    $("btnAddTodo").addEventListener("click", addTodo);
+    addInput.addEventListener("keydown", function(ev){
+      if(ev.key === "Enter"){ ev.preventDefault(); addTodo(); }
+    });
+
+    var clearBtn = $("btnClearDoneTodos");
+    if(clearBtn) clearBtn.addEventListener("click", function(){
+      var n = todos.filter(function(t){ return t.done; }).length;
+      openConfirm("清除已完成", "确定清除全部 " + n + " 条已完成待办吗？清除后无法恢复。", function(){
+        todos = todos.filter(function(t){ return !t.done; });
+        renderAll(true);
+        toast("已清除 " + n + " 条已完成待办");
+      });
+    });
+
+    var doneHead = $("todoDoneHead");
+    if(doneHead){
+      var toggleDone = function(){ todoDoneOpen = !todoDoneOpen; renderEditor(); };
+      doneHead.addEventListener("click", toggleDone);
+      doneHead.addEventListener("keydown", function(ev){
+        if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); toggleDone(); }
+      });
+    }
+
+    Array.prototype.forEach.call(panel.querySelectorAll("[data-todo-toggle]"), function(btn){
+      btn.addEventListener("click", function(){
+        var t = todoById(btn.getAttribute("data-todo-toggle"));
+        if(!t) return;
+        t.done = !t.done;
+        renderAll(true);
+      });
+    });
+    Array.prototype.forEach.call(panel.querySelectorAll("[data-todo-del]"), function(btn){
+      btn.addEventListener("click", function(){
+        var t = todoById(btn.getAttribute("data-todo-del"));
+        if(!t) return;
+        openConfirm("删除待办", "确定删除「" + t.text + "」吗？删除后无法恢复。", function(){
+          todos = todos.filter(function(x){ return x.id !== t.id; });
+          if(editingTodoId === t.id) editingTodoId = null;
+          renderAll(true);
+          toast("已删除待办");
+        });
+      });
+    });
+
+    Array.prototype.forEach.call(panel.querySelectorAll(".todo-item"), function(row){
+      var id = row.getAttribute("data-todo");
+      var textEl = row.querySelector(".todo-text");
+      if(textEl) textEl.addEventListener("dblclick", function(){
+        editingTodoId = id;
+        renderEditor();
+        var input = panel.querySelector(".todo-edit-input");
+        if(input){ input.focus(); input.select(); }
+      });
+      var editInput = row.querySelector(".todo-edit-input");
+      if(editInput){
+        var editDone = false;
+        var commit = function(save){
+          if(editDone) return;
+          editDone = true;
+          var t = todoById(id);
+          var text = editInput.value.trim();
+          editingTodoId = null;
+          if(save && t && text) t.text = text;
+          renderAll(true);
+        };
+        editInput.addEventListener("keydown", function(ev){
+          ev.stopPropagation();
+          if(ev.key === "Enter"){ ev.preventDefault(); commit(true); }
+          else if(ev.key === "Escape"){ ev.preventDefault(); commit(false); }
+        });
+        editInput.addEventListener("blur", function(){ commit(true); });
+      }
+      /* 拖拽排序：按住手柄才可拖，只在未完成/已完成各自组内排序 */
+      var grip = row.querySelector(".todo-grip");
+      if(grip) grip.addEventListener("mousedown", function(){ row.draggable = true; });
+      row.addEventListener("dragstart", function(ev){
+        dragTodoId = id;
+        row.classList.add("dragging");
+        ev.dataTransfer.effectAllowed = "move";
+        try{ ev.dataTransfer.setData("text/plain", id); }catch(err){}
+      });
+      row.addEventListener("dragend", function(){
+        dragTodoId = null;
+        row.draggable = false;
+        row.classList.remove("dragging");
+        Array.prototype.forEach.call(panel.querySelectorAll(".todo-item"), function(r){
+          r.classList.remove("drop-before", "drop-after");
+        });
+      });
+      row.addEventListener("dragover", function(ev){
+        if(!dragTodoId || dragTodoId === id) return;
+        var moving = todoById(dragTodoId), target = todoById(id);
+        if(!moving || !target || moving.done !== target.done) return;
+        ev.preventDefault();
+        ev.dataTransfer.dropEffect = "move";
+        var rect = row.getBoundingClientRect();
+        var after = (ev.clientY - rect.top) > rect.height / 2;
+        row.classList.toggle("drop-after", after);
+        row.classList.toggle("drop-before", !after);
+      });
+      row.addEventListener("dragleave", function(){
+        row.classList.remove("drop-before", "drop-after");
+      });
+      row.addEventListener("drop", function(ev){
+        ev.preventDefault();
+        var after = row.classList.contains("drop-after");
+        row.classList.remove("drop-before", "drop-after");
+        if(!dragTodoId || dragTodoId === id) return;
+        var moving = todoById(dragTodoId), target = todoById(id);
+        dragTodoId = null;
+        if(!moving || !target || moving.done !== target.done) return;
+        todos = todos.filter(function(x){ return x.id !== moving.id; });
+        var idx = todos.indexOf(target);
+        todos.splice(after ? idx + 1 : idx, 0, moving);
+        renderAll(true);
+      });
+    });
+  }
+
   function renderEditor(){
     var panel = $("editorPanel");
+    if(viewingTodos){ renderTodoView(panel); return; }
     if(viewingTrash){ renderTrashView(panel); return; }
     var e = entryById(selectedId);
     if(!e){
@@ -1519,7 +1756,7 @@
       if(window.fileManager){
         window.fileManager.exportTxt(name, d.content).then(function(r){
           if(r && r.error) toast("加密不可用，导出已取消");
-          else toast(r && r.saved ? "已加密导出 txt（记事本打开是密文，用文件管理器导入才能看）" : "已取消导出");
+          else toast(r && r.saved ? "已加密导出 txt（记事本打开是密文，用记事匣导入才能看）" : "已取消导出");
         }).catch(function(){ toast("导出失败"); });
       } else {
         var blob = new Blob([d.content], { type:"text/plain;charset=utf-8" });
@@ -1782,29 +2019,40 @@
 
   /* ---------- new entry ---------- */
   $("btnNewEntry").addEventListener("click", function(){
-    if(!folderById(currentFolderId)){
-      // 目录都删光了：新建文件时才自动新建一个“未分类”兜底，平时不自动冒出来
-      folders.push({ id:"f-uncat", name:"未分类", system:true });
-      currentFolderId = "f-uncat";
-    }
-    var entry = {
-      id: uid("e"), folderId: currentFolderId,
-      title:"新文件", content:"", updated:"刚刚"
+    var createEntry = function(){
+      if(!folderById(currentFolderId)){
+        // 目录都删光了：新建文件时才自动新建一个“未分类”兜底，平时不自动冒出来
+        folders.push({ id:"f-uncat", name:"未分类", system:true });
+        currentFolderId = "f-uncat";
+      }
+      var entry = {
+        id: uid("e"), folderId: currentFolderId,
+        title:"新文件", content:"", updated:"刚刚"
+      };
+      entries.unshift(entry);
+      expanded[currentFolderId] = true;
+      viewingTrash = false;
+      viewingTodos = false;
+      isEditing = true;
+      selectedId = entry.id;
+      renderAll(true);
+      var content = $("fContent");
+      if(content) content.focus();
     };
-    entries.unshift(entry);
-    expanded[currentFolderId] = true;
-    viewingTrash = false;
-    isEditing = true;
-    selectedId = entry.id;
-    renderAll(true);
-    var content = $("fContent");
-    if(content) content.focus();
+    // 当前目录锁定时先解锁再新建，取消解锁则不新建
+    if(isFolderLocked(folderById(currentFolderId))) requireUnlock(createEntry);
+    else createEntry();
   });
 
   /* ---------- folder modal ---------- */
   var editingFolderId = null;
   var newFolderParentId = null;
   function openFolderModal(id, parentId){
+    // 在锁定目录下新建子目录：先解锁再打开弹窗，取消解锁则不建
+    if(!id && parentId && isFolderLocked(folderById(parentId))){
+      requireUnlock(function(){ openFolderModal(id, parentId); });
+      return;
+    }
     editingFolderId = id;
     newFolderParentId = id ? null : (parentId || null);
     if(id){
@@ -1925,7 +2173,7 @@
     if(!dataReady || !window.fileManager) return;
     clearTimeout(persistTimer);
     persistTimer = setTimeout(function(){
-      window.fileManager.saveData({ folders: folders, entries: entries, lockHash: lockHash, trash: trash }).then(function(r){
+      window.fileManager.saveData({ folders: folders, entries: entries, lockHash: lockHash, trash: trash, todos: todos }).then(function(r){
         if(r && r.ok === false) toast("加密不可用，本次修改未保存到磁盘");
       }).catch(function(){});
     }, 150);
@@ -2231,10 +2479,14 @@
             entries: Array.isArray(data.trash.entries) ? data.trash.entries : [],
           }
         : { folders: [], entries: [] };
+      todos = (data && Array.isArray(data.todos)) ? data.todos.map(function(t){
+        t = t || {};
+        return { id: String(t.id || uid("t")), text: String(t.text || ""), done: Boolean(t.done) };
+      }).filter(function(t){ return t.text; }) : [];
       privacyUnlocked = false;
       // keep generated ids unique across restarts
-      entries.concat(folders).forEach(function(x){
-        var m = /^(?:e|f-|f)(\d+)$/.exec(String(x.id || ""));
+      entries.concat(folders).concat(todos).forEach(function(x){
+        var m = /^(?:e|f-|f|t)(\d+)$/.exec(String(x.id || ""));
         if(m) seq = Math.max(seq, parseInt(m[1], 10));
       });
       if(!folderById(currentFolderId) && folders.length) currentFolderId = folders[0].id;

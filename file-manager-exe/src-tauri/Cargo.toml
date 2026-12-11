@@ -1,7 +1,7 @@
 [package]
 name = "file-manager"
 version = "0.0.3"
-description = "文件管理器：左目录树、右整文件内容，本地 txt 配置/域名/账号密码统一管理"
+description = "记事匣：左目录树、右整文件内容，本地 txt 配置/域名/账号密码统一管理"
 edition = "2021"
 
 [build-dependencies]

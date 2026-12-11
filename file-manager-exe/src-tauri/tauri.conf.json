@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "FileManager",
+  "productName": "记事匣",
   "version": "0.0.3",
   "identifier": "com.file.manager",
   "build": {
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "FileManager - 文件管理器",
+        "title": "记事匣",
         "width": 1280,
         "height": 860,
         "minWidth": 760,

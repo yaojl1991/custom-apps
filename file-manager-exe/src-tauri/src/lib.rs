@@ -211,7 +211,7 @@ fn file_export_backup(data: Value, password: Option<String>) -> Value {
     } else {
         pretty
     };
-    save_with_dialog("文件管理器备份.json", &out)
+    save_with_dialog("记事匣备份.json", &out)
 }
 
 fn show_main_window(app: &tauri::AppHandle) {
@@ -243,7 +243,7 @@ pub fn run() {
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&tray_menu)
-                .tooltip("文件管理器")
+                .tooltip("记事匣")
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => show_main_window(app),
