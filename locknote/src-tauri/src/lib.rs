@@ -316,12 +316,12 @@ fn file_export_txt(
     };
     let name = filename
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| "文件.txt".to_string());
+        .unwrap_or_else(|| "file.txt".to_string());
     save_with_dialog(&name, &out)
 }
 
 #[tauri::command]
-fn file_export_backup(data: Value, password: Option<String>) -> Value {
+fn file_export_backup(data: Value, password: Option<String>, filename: Option<String>) -> Value {
     let pretty = serde_json::to_string_pretty(&data).unwrap_or_else(|_| "{}".to_string());
     let out = if let Some(pwd) = password.filter(|s| !s.is_empty()) {
         match crypto::encrypt_with_password(&pretty, &pwd) {
@@ -331,7 +331,32 @@ fn file_export_backup(data: Value, password: Option<String>) -> Value {
     } else {
         pretty
     };
-    save_with_dialog("秘记备份.json", &out)
+    let name = filename
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "秘记备份.json".to_string());
+    save_with_dialog(&name, &out)
+}
+
+/// Tray menu language: explicit prefs choice wins, otherwise follow the OS locale
+/// (zh* -> Chinese, anything else -> English), mirroring the frontend default.
+fn tray_is_english(user_dir: &Path) -> bool {
+    let prefs = DataStore::new(user_dir).load_prefs();
+    match prefs.get("language").and_then(|v| v.as_str()) {
+        Some("en") => return true,
+        Some("zh") => return false,
+        _ => {}
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Globalization::GetUserDefaultLocaleName;
+        let mut buf = [0u16; 85];
+        let len = unsafe { GetUserDefaultLocaleName(buf.as_mut_ptr(), buf.len() as i32) };
+        if len > 1 {
+            let locale = String::from_utf16_lossy(&buf[..(len as usize - 1)]);
+            return !locale.to_lowercase().starts_with("zh");
+        }
+    }
+    false
 }
 
 fn show_main_window(app: &tauri::AppHandle) {
@@ -350,6 +375,7 @@ pub fn run() {
         }))
         .setup(|app| {
             let (user_dir, is_portable) = resolve_initial_data_dir(app.handle());
+            let en = tray_is_english(&user_dir);
             app.manage(AppState {
                 runtime: RwLock::new(StoreRuntime {
                     store: DataStore::new(&user_dir),
@@ -358,15 +384,15 @@ pub fn run() {
                 }),
             });
 
-            let show_item = MenuItem::with_id(app, "show", "打开 / 显示", true, None::<&str>)?;
-            let open_dir_item = MenuItem::with_id(app, "open_dir", "打开数据目录", true, None::<&str>)?;
+            let show_item = MenuItem::with_id(app, "show", if en { "Open / Show" } else { "打开 / 显示" }, true, None::<&str>)?;
+            let open_dir_item = MenuItem::with_id(app, "open_dir", if en { "Open Data Folder" } else { "打开数据目录" }, true, None::<&str>)?;
             let sep = PredefinedMenuItem::separator(app)?;
-            let quit_item = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", if en { "Quit" } else { "退出" }, true, None::<&str>)?;
             let tray_menu = Menu::with_items(app, &[&show_item, &open_dir_item, &sep, &quit_item])?;
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&tray_menu)
-                .tooltip("LockNote - 秘记")
+                .tooltip(if en { "LockNote" } else { "LockNote - 秘记" })
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => show_main_window(app),

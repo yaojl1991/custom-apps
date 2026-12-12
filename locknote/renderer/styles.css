@@ -50,6 +50,11 @@
     align-items:center;justify-content:center;color:var(--muted);transition:background .12s,color .12s;
   }
   .win-btn.win-ver{width:auto;padding:0 10px;border-radius:999px;font-size:12.5px;font-weight:600}
+  .win-btn.win-lang{width:auto;padding:0 10px;border-radius:999px;background:var(--card);font-size:12.5px;font-weight:600;gap:3px}
+  .win-btn.win-lang:hover{background:var(--card-hover)}
+  .win-btn.win-lang .lang-sep{opacity:.45;font-weight:400}
+  .win-btn.win-lang .lang-zh,.win-btn.win-lang .lang-en{opacity:.45}
+  .win-btn.win-lang[data-lang="zh"] .lang-zh,.win-btn.win-lang[data-lang="en"] .lang-en{opacity:1;color:var(--ink)}
   .win-btn.win-theme{width:28px;height:28px;border-radius:999px;background:var(--card)}
   .win-btn.win-theme:hover{background:var(--card-hover)}
   .win-btn.win-theme svg{width:15px;height:15px}

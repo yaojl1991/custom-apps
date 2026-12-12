@@ -9,23 +9,24 @@
 <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-<h1 class="sr-only">秘记</h1>
+<h1 class="sr-only" data-i18n="appName">秘记</h1>
 <div class="app">
   <div class="win-titlebar" id="winTitlebar">
     <div class="win-title-left" id="winDragArea">
       <span class="win-title-text">LockNote - 秘记</span>
     </div>
     <div class="win-controls">
-      <button class="win-btn win-ver" id="btnCheckUpdate" type="button" title="检查新版本">v0.0.1</button>
-      <button class="win-btn win-theme" id="btnTheme" type="button" aria-label="切换深浅模式"></button>
+      <button class="win-btn win-lang" id="btnLanguage" type="button" title="语言 / Language" aria-label="语言 / Language"><span class="lang-zh">中</span><span class="lang-sep">/</span><span class="lang-en">EN</span></button>
+      <button class="win-btn win-ver" id="btnCheckUpdate" type="button" title="检查新版本" data-i18n-title="checkUpdate">v0.0.1</button>
+      <button class="win-btn win-theme" id="btnTheme" type="button" aria-label="切换深浅模式" data-i18n-aria="toggleTheme" data-i18n-title="toggleTheme"></button>
       <span class="win-sep" aria-hidden="true"></span>
-      <button class="win-btn" id="winMin" type="button" title="最小化" aria-label="最小化">
+      <button class="win-btn" id="winMin" type="button" title="最小化" aria-label="最小化" data-i18n-title="minimize" data-i18n-aria="minimize">
         <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
       </button>
-      <button class="win-btn" id="winMax" type="button" title="最大化 / 还原" aria-label="最大化">
+      <button class="win-btn" id="winMax" type="button" title="最大化 / 还原" aria-label="最大化" data-i18n-title="maximize" data-i18n-aria="maximizeAria">
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.2" stroke="currentColor" stroke-width="1.2"/></svg>
       </button>
-      <button class="win-btn win-close" id="winClose" type="button" title="关闭" aria-label="关闭">
+      <button class="win-btn win-close" id="winClose" type="button" title="关闭" aria-label="关闭" data-i18n-title="close" data-i18n-aria="close">
         <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
       </button>
     </div>
@@ -36,12 +37,12 @@
       <button class="pill" id="btnNewFolder" type="button"></button>
       <button class="pill" id="btnImport" type="button"></button>
       <button class="pill" id="btnExportBackup" type="button"></button>
-      <button class="pill" id="btnOpenDataDir" type="button" title="打开数据目录"></button>
+      <button class="pill" id="btnOpenDataDir" type="button" title="打开数据目录" data-i18n-title="openDataDir"></button>
       <input type="file" id="fileInput" accept=".txt,.md,.ini,.conf,.cfg,.json,text/plain" style="display:none" tabindex="-1" aria-hidden="true" />
     </div>
     <label class="search">
       <span id="searchIcon"></span>
-      <input id="searchInput" type="search" placeholder="搜索文件名或内容" aria-label="搜索文件" />
+      <input id="searchInput" type="search" placeholder="搜索文件名或内容" aria-label="搜索文件" data-i18n-placeholder="searchPlaceholder" data-i18n-aria="searchAria" />
     </label>
     <div class="top-right">
       <button class="pill lock-pill" id="btnPrivacySettings" type="button" title="隐私设置"></button>
@@ -49,30 +50,30 @@
   </header>
 
   <div class="main">
-    <nav class="panel side" id="folderPanel" aria-label="目录"></nav>
-    <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="拖动调整左栏宽度" tabindex="0" title="拖动调整左栏宽度"></div>
-    <section class="panel editor" id="editorPanel" aria-label="内容"></section>
+    <nav class="panel side" id="folderPanel" aria-label="目录" data-i18n-aria="folderPanelAria"></nav>
+    <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="拖动调整左栏宽度" tabindex="0" title="拖动调整左栏宽度" data-i18n-title="splitterTitle" data-i18n-aria="splitterTitle"></div>
+    <section class="panel editor" id="editorPanel" aria-label="内容" data-i18n-aria="contentAria"></section>
   </div>
 </div>
 
 <div class="overlay" id="folderOverlay" role="dialog" aria-modal="true" aria-labelledby="folderModalTitle">
   <div class="modal">
-    <h3 id="folderModalTitle">新建目录</h3>
-    <p id="folderModalDesc">目录会出现在左侧，可以把文件拖进去。</p>
-    <input type="text" id="folderNameInput" placeholder="目录名称" maxlength="30" />
+    <h3 id="folderModalTitle" data-i18n="newFolder">新建目录</h3>
+    <p id="folderModalDesc" data-i18n="newFolderDesc">目录会出现在左侧，可以把文件拖进去。</p>
+    <input type="text" id="folderNameInput" placeholder="目录名称" data-i18n-placeholder="folderNamePlaceholder" maxlength="30" />
     <div class="modal-actions">
-      <button class="btn" id="folderCancel" type="button">取消</button>
-      <button class="btn primary" id="folderSave" type="button">保存</button>
+      <button class="btn" id="folderCancel" type="button" data-i18n="cancel">取消</button>
+      <button class="btn primary" id="folderSave" type="button" data-i18n="save">保存</button>
     </div>
   </div>
 </div>
 
 <div class="overlay" id="confirmOverlay" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
   <div class="modal">
-    <h3 id="confirmTitle">确认删除</h3>
+    <h3 id="confirmTitle" data-i18n="confirmDelete">确认删除</h3>
     <p id="confirmDesc"></p>
     <div class="modal-actions">
-      <button class="btn" id="confirmCancel" type="button">取消</button>
+      <button class="btn" id="confirmCancel" type="button" data-i18n="cancel">取消</button>
       <button class="btn danger-solid" id="confirmOk" type="button">删除</button>
     </div>
   </div>
@@ -80,43 +81,43 @@
 
 <div class="overlay" id="lockOverlay" role="dialog" aria-modal="true" aria-labelledby="lockModalTitle">
   <div class="modal">
-    <h3 id="lockModalTitle">输入隐私密码</h3>
-    <p id="lockModalDesc">隐私目录受密码保护，验证后可查看与管理。</p>
-    <input type="password" id="lockOldInput" placeholder="当前隐私密码" style="display:none" />
-    <input type="password" id="lockPassInput" placeholder="请输入隐私密码" />
-    <input type="password" id="lockConfirmInput" placeholder="再次输入隐私密码" style="display:none" />
+    <h3 id="lockModalTitle" data-i18n="lockModalTitle">输入隐私密码</h3>
+    <p id="lockModalDesc" data-i18n="lockModalDesc">隐私目录受密码保护，验证后可查看与管理。</p>
+    <input type="password" id="lockOldInput" placeholder="当前隐私密码" data-i18n-placeholder="currentPrivacyPassword" style="display:none" />
+    <input type="password" id="lockPassInput" placeholder="请输入隐私密码" data-i18n-placeholder="enterPrivacyPassword" />
+    <input type="password" id="lockConfirmInput" placeholder="再次输入隐私密码" data-i18n-placeholder="enterPrivacyPasswordAgain" style="display:none" />
     <div class="lock-err" id="lockError"></div>
     <div class="modal-actions">
-      <button class="btn" id="lockCancel" type="button">取消</button>
-      <button class="btn primary" id="lockOk" type="button">确认</button>
+      <button class="btn" id="lockCancel" type="button" data-i18n="cancel">取消</button>
+      <button class="btn primary" id="lockOk" type="button" data-i18n="confirm">确认</button>
     </div>
   </div>
 </div>
 
 <div class="overlay" id="closeOverlay" role="dialog" aria-modal="true" aria-labelledby="closeModalTitle">
   <div class="modal">
-    <h3 id="closeModalTitle">关闭窗口</h3>
-    <p>请选择关闭窗口后的操作：</p>
+    <h3 id="closeModalTitle" data-i18n="closeWindow">关闭窗口</h3>
+    <p data-i18n="closeWindowDesc">请选择关闭窗口后的操作：</p>
     <label style="display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--muted);margin-bottom:16px;cursor:pointer">
       <input type="checkbox" id="closeRemember" />
-      <span>记住我的选择</span>
+      <span data-i18n="rememberChoice">记住我的选择</span>
     </label>
     <div class="modal-actions">
-      <button class="btn" id="closeCancel" type="button">取消</button>
-      <button class="btn" id="closeToTray" type="button">缩小到托盘</button>
-      <button class="btn primary" id="closeQuit" type="button">直接退出</button>
+      <button class="btn" id="closeCancel" type="button" data-i18n="cancel">取消</button>
+      <button class="btn" id="closeToTray" type="button" data-i18n="minimizeToTray">缩小到托盘</button>
+      <button class="btn primary" id="closeQuit" type="button" data-i18n="quitNow">直接退出</button>
     </div>
   </div>
 </div>
 
 <div class="overlay" id="backupPwdOverlay" role="dialog" aria-modal="true" aria-labelledby="backupPwdTitle">
   <div class="modal">
-    <h3 id="backupPwdTitle">设置备份口令</h3>
-    <p id="backupPwdDesc">输入口令后加密导出，换电脑导入时输入此口令即可恢复（留空则导出明文）。</p>
-    <input type="password" id="backupPwdInput" placeholder="备份口令（可留空）" />
+    <h3 id="backupPwdTitle" data-i18n="setBackupPassphrase">设置备份口令</h3>
+    <p id="backupPwdDesc" data-i18n="backupPassphraseDesc">输入口令后加密导出，换电脑导入时输入此口令即可恢复（留空则导出明文）。</p>
+    <input type="password" id="backupPwdInput" placeholder="备份口令（可留空）" data-i18n-placeholder="backupPassphrasePlaceholder" />
     <div class="modal-actions">
-      <button class="btn" id="backupPwdCancel" type="button">取消</button>
-      <button class="btn primary" id="backupPwdOk" type="button">确认</button>
+      <button class="btn" id="backupPwdCancel" type="button" data-i18n="cancel">取消</button>
+      <button class="btn primary" id="backupPwdOk" type="button" data-i18n="confirm">确认</button>
     </div>
   </div>
 </div>
@@ -124,52 +125,53 @@
 <div class="overlay" id="privacyOverlay" role="dialog" aria-modal="true" aria-labelledby="privacyModalTitle">
   <div class="modal privacy-modal">
     <div class="modal-head">
-      <h3 id="privacyModalTitle">隐私设置</h3>
-      <button class="modal-close-x" id="privacyCloseBtn" type="button" aria-label="关闭" title="关闭">✕</button>
+      <h3 id="privacyModalTitle" data-i18n="privacySettings">隐私设置</h3>
+      <button class="modal-close-x" id="privacyCloseBtn" type="button" aria-label="关闭" title="关闭" data-i18n-title="close" data-i18n-aria="close">✕</button>
     </div>
-    <p id="privacyStatusDesc">管理隐私目录锁定、隐私密码与自动锁定规则。</p>
+    <p id="privacyStatusDesc" data-i18n="privacyModalDesc">管理隐私目录锁定、隐私密码与自动锁定规则。</p>
     <div class="privacy-actions">
       <button class="btn primary" id="privacyLockToggleBtn" type="button">锁定隐私</button>
       <button class="btn" id="privacyPwdBtn" type="button">修改隐私密码</button>
     </div>
     <div class="privacy-options">
       <label class="privacy-row" for="privacyIdleSelect">
-        <span>无操作自动锁定</span>
+        <span data-i18n="autoLockIdle">无操作自动锁定</span>
         <select id="privacyIdleSelect" class="privacy-select">
-          <option value="300000">5 分钟</option>
-          <option value="900000" selected>15 分钟（默认）</option>
-          <option value="1800000">30 分钟</option>
-          <option value="3600000">1 小时</option>
-          <option value="0">不自动锁定</option>
+          <option value="300000" data-i18n="minutes5">5 分钟</option>
+          <option value="900000" selected data-i18n="minutes15Default">15 分钟（默认）</option>
+          <option value="1800000" data-i18n="minutes30">30 分钟</option>
+          <option value="3600000" data-i18n="hour1">1 小时</option>
+          <option value="0" data-i18n="neverAutoLock">不自动锁定</option>
         </select>
       </label>
       <label class="privacy-check">
         <input type="checkbox" id="privacyLockOnHide" checked />
-        <span>最小化 / 隐藏到托盘时自动锁定</span>
+        <span data-i18n="lockOnHide">最小化 / 隐藏到托盘时自动锁定</span>
       </label>
       <label class="privacy-check">
         <input type="checkbox" id="privacyClearSearchOnLock" checked />
-        <span>锁定隐私时清空当前搜索词</span>
+        <span data-i18n="clearSearchOnLock">锁定隐私时清空当前搜索词</span>
       </label>
       <div class="privacy-divider"></div>
       <label class="privacy-check">
         <input type="checkbox" id="portableModeToggle" />
-        <span>便携模式（随程序保存在 LockNoteData）</span>
+        <span data-i18n="portableMode">便携模式（随程序保存在 LockNoteData）</span>
       </label>
       <div class="privacy-hint" id="portablePathHint"></div>
     </div>
   </div>
 </div>
 
-<div class="ctx-menu" id="ctxMenu" role="menu" aria-label="右键菜单">
-  <button type="button" id="ctxNewSubfolder" role="menuitem">新建子目录</button>
-  <button type="button" id="ctxToggleLock" role="menuitem">设为隐私目录</button>
-  <button type="button" id="ctxRename" role="menuitem">重命名</button>
-  <button type="button" class="danger" id="ctxDelete" role="menuitem">删除</button>
+<div class="ctx-menu" id="ctxMenu" role="menu" aria-label="右键菜单" data-i18n-aria="ctxMenuAria">
+  <button type="button" id="ctxNewSubfolder" role="menuitem" data-i18n="newSubfolder">新建子目录</button>
+  <button type="button" id="ctxToggleLock" role="menuitem" data-i18n="makePrivateFolder">设为隐私目录</button>
+  <button type="button" id="ctxRename" role="menuitem" data-i18n="rename">重命名</button>
+  <button type="button" class="danger" id="ctxDelete" role="menuitem" data-i18n="delete">删除</button>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="i18n.js"></script>
 <script src="tauri-bridge.js"></script>
 <script src="renderer.js"></script>
 </body>

@@ -63,16 +63,16 @@ pub async fn check_for_update() -> Result<UpdateInfo, String> {
         .header("Accept", "application/vnd.github+json")
         .send()
         .await
-        .map_err(|e| format!("检查更新失败（请确认网络可访问 GitHub）: {e}"))?;
+        .map_err(|e| format!("检查更新失败 / Failed to check for updates (make sure GitHub is reachable): {e}"))?;
 
     if !resp.status().is_success() {
-        return Err(format!("GitHub 返回状态码 {}", resp.status()));
+        return Err(format!("GitHub 返回状态码 / GitHub returned status {}", resp.status()));
     }
 
     let releases: Vec<GhRelease> = resp
         .json()
         .await
-        .map_err(|e| format!("解析更新信息失败: {e}"))?;
+        .map_err(|e| format!("解析更新信息失败 / Failed to parse update info: {e}"))?;
 
     let matched = releases
         .into_iter()
@@ -124,12 +124,12 @@ pub async fn check_for_update() -> Result<UpdateInfo, String> {
 
 pub async fn download_and_apply_update(download_url: &str) -> Result<(), String> {
     if download_url.is_empty() {
-        return Err("缺少更新包下载地址".into());
+        return Err("缺少更新包下载地址 / Missing update download URL".into());
     }
-    let current_exe = std::env::current_exe().map_err(|e| format!("定位当前程序失败: {e}"))?;
+    let current_exe = std::env::current_exe().map_err(|e| format!("定位当前程序失败 / Failed to locate the current program: {e}"))?;
     let exe_dir = current_exe
         .parent()
-        .ok_or_else(|| "无法定位程序目录".to_string())?;
+        .ok_or_else(|| "无法定位程序目录 / Cannot locate the program folder".to_string())?;
     let new_exe_path: PathBuf = exe_dir.join("file-manager.update.exe");
     let bat_path: PathBuf = std::env::temp_dir().join("fm_self_update.bat");
 
@@ -143,15 +143,15 @@ pub async fn download_and_apply_update(download_url: &str) -> Result<(), String>
         .get(download_url)
         .send()
         .await
-        .map_err(|e| format!("下载更新包失败: {e}"))?;
+        .map_err(|e| format!("下载更新包失败 / Failed to download the update: {e}"))?;
     if !resp.status().is_success() {
-        return Err(format!("下载失败，状态码 {}", resp.status()));
+        return Err(format!("下载失败 / Download failed, status {}", resp.status()));
     }
-    let bytes = resp.bytes().await.map_err(|e| format!("读取更新包失败: {e}"))?;
+    let bytes = resp.bytes().await.map_err(|e| format!("读取更新包失败 / Failed to read the update package: {e}"))?;
     if bytes.len() < 100_000 {
-        return Err("下载的更新包异常过小，已取消替换".into());
+        return Err("下载的更新包异常过小，已取消替换 / Downloaded update is suspiciously small; replacement cancelled".into());
     }
-    fs::write(&new_exe_path, &bytes).map_err(|e| format!("写入更新包失败: {e}"))?;
+    fs::write(&new_exe_path, &bytes).map_err(|e| format!("写入更新包失败 / Failed to write the update package: {e}"))?;
 
     #[cfg(windows)]
     {
@@ -169,12 +169,12 @@ pub async fn download_and_apply_update(download_url: &str) -> Result<(), String>
              start \"\" \"{cur_str}\"\r\n\
              del \"%~f0\"\r\n"
         );
-        fs::write(&bat_path, script.as_bytes()).map_err(|e| format!("创建更新脚本失败: {e}"))?;
+        fs::write(&bat_path, script.as_bytes()).map_err(|e| format!("创建更新脚本失败 / Failed to create the update script: {e}"))?;
         std::process::Command::new("cmd")
             .args(["/C", &bat_path.to_string_lossy()])
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()
-            .map_err(|e| format!("启动更新脚本失败: {e}"))?;
+            .map_err(|e| format!("启动更新脚本失败 / Failed to start the update script: {e}"))?;
     }
 
     Ok(())

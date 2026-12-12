@@ -13,7 +13,7 @@
     getPrefs: () => invoke('prefs_get'),
     setPrefs: (patch) => invoke('prefs_set', { patch }),
     exportTxt: (filename, content, password) => invoke('file_export_txt', { filename, content, password }),
-    exportBackup: (data, password) => invoke('file_export_backup', { data, password }),
+    exportBackup: (data, password, filename) => invoke('file_export_backup', { data, password, filename }),
     decryptText: (text, password) => invoke('file_decrypt_text', { text, password }),
     getCryptoStatus: () => invoke('crypto_status'),
     openDataDir: () => invoke('open_data_dir'),

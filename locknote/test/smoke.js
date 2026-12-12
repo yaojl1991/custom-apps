@@ -81,15 +81,18 @@ async function main() {
   console.log('偏好存取 OK：theme=dark');
 
   // 3) 渲染层
-  for (const f of ['renderer/index.html', 'renderer/styles.css', 'renderer/renderer.js', 'main.js', 'preload.js', 'store.js', 'build/icon.png', 'build/icon.ico']) {
+  for (const f of ['renderer/index.html', 'renderer/styles.css', 'renderer/renderer.js', 'renderer/i18n.js', 'main.js', 'preload.js', 'store.js', 'build/icon.png', 'build/icon.ico']) {
     assert(fs.existsSync(path.join(root, f)), '缺少文件：' + f);
   }
   const html = fs.readFileSync(path.join(root, 'renderer/index.html'), 'utf8');
   for (const s of ['秘记', '搜索文件名或内容', '切换深浅模式']) {
     assert(html.includes(s), '界面缺少：' + s);
   }
-  const js = fs.readFileSync(path.join(root, 'renderer/renderer.js'), 'utf8');
-  // 顶部/左侧按钮文案是 JS 动态填的，查渲染层 JS
+  const i18nJs = fs.readFileSync(path.join(root, 'renderer/i18n.js'), 'utf8');
+  const js = fs.readFileSync(path.join(root, 'renderer/renderer.js'), 'utf8') + i18nJs;
+  // 界面文案在 i18n 语言包里（中英两套），顶部/左侧按钮文案是 JS 动态填的，查渲染层 JS
+  assert(html.includes('btnLanguage') && html.includes('i18n.js'), '右上角应有中/EN 语言切换按钮且加载 i18n.js');
+  assert(i18nJs.includes('New File') && i18nJs.includes('新建文件'), '语言包应含中英两套文案');
   for (const s of ['新建目录', '新建文件', '导入', '导出']) {
     assert(js.includes(s), '界面缺少：' + s);
   }
