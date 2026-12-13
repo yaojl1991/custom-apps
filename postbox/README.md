@@ -1,7 +1,7 @@
-# MailClient v1.0.0 — 多账号桌面邮件客户端
+# PostBox（轻邮）— 多账号桌面邮件客户端
 
-自己用的桌面邮件客户端，Electron 打包成 Windows 便携版 exe（`mail-client-1.0.0.exe`，双击即用，不用安装）。
-中文界面，代码里有中文注释，方便以后自己改。
+轻量级多账号桌面邮件客户端（支持 Gmail / QQ 邮箱 / 网易 163、126 及自定义 IMAP），使用 Tauri 打包为单文件绿色版 **`PostBox.exe`**，双击即用，无需安装。
+支持**中文（轻邮）/ 英文（PostBox）**一键切换、Windows 开机自启（静默缩到托盘）、系统通知提醒与应用内一键检查更新。
 
 ## 界面（2026-12-10，按效果图最终版移植，Muse 风格）
 
@@ -91,26 +91,18 @@ Access Token 过期时，程序会用 Refresh Token 自动去 `oauth2.googleapis
 
 ## 账号和密码存在哪里
 
-- 配置文件在 Electron 的 userData 目录：Windows 上一般是 `%APPDATA%\MailClient\accounts.json`，草稿在同目录 `drafts.json`。
-- 密码优先用 Electron `safeStorage` 加密（Windows 上走 DPAPI，只有当前 Windows 用户能解密）。
-  如果 safeStorage 不可用，会退回 Base64 混淆并在界面上提示——**那只是混淆不是加密，不要把配置文件发给别人**。
+- **配置文件目录**：Windows 上保存在 `%APPDATA%\PostBox\`（包含 `accounts.json`、`drafts.json`、`prefs.json` 与邮件列表缓存）；首次启动若检测到旧版 `%APPDATA%\MailClient\`，会自动迁移数据。
+- **凭据加密**：密码、授权码与 OAuth Token 使用 Windows DPAPI（`CryptProtectData`）加密存储，仅当前 Windows 用户可解密。
+- **开机自启与更新**：可在右上角「收信设置」中开启开机自动启动（带 `--autostart` 静默缩到托盘，后台照常收信）；点击顶部版本号可检查并一键更新至最新版。
 - 代码里没有任何真实账号、密码、授权码；删账号时本地配置一起删。
 
-## 在 Windows 上打包（生成 exe）
-
-在 Windows 电脑上（装好 Node.js 20+）：
+## 在 Windows 上编译打包（生成 PostBox.exe）
 
 ```powershell
-cd mail-client-exe
-npm install
-npm run build:portable   # 生成 dist\mail-client-1.0.0.exe（便携版，双击即用）
-# 或者 npm run build      # 同时生成安装版（NSIS）+ 便携版
+cd postbox
+cargo build --release --manifest-path src-tauri/Cargo.toml
+# 产物位于 src-tauri\target\release\mail-client.exe，复制重命名为 dist\PostBox.exe
 ```
-
-打包配置在 `package.json` 的 `build` 一节，沿用 `muse-windows-app` 的 Electron + electron-builder 做法，
-产品名 `MailClient`，版本固定 **1.0.0**，未签名（首次打开要点“仍要运行”，和 Muse 那个 exe 一样）。
-
-开发时直接跑：`npm start`（会打开客户端窗口）。
 
 ## 本地测试（云电脑上已做，未在真 Windows 上实测）
 
