@@ -6,6 +6,7 @@ use std::time::Duration;
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 const GITHUB_RELEASES_API: &str = "https://api.github.com/repos/yaojl1991/lite-apps/releases?per_page=15";
 const TAG_PREFIX: &str = "fm-v";
+#[cfg(windows)]
 const ASSET_PREFIX: &str = "file-manager-";
 
 #[derive(Debug, Clone, Deserialize)]
@@ -102,20 +103,7 @@ pub async fn check_for_update() -> Result<UpdateInfo, String> {
         .and_then(|s| s.get(..10))
         .unwrap_or("")
         .to_string();
-    let asset = rel
-        .assets
-        .iter()
-        .find(|a| {
-            a.name.eq_ignore_ascii_case("LockNote.exe")
-                || (a.name.starts_with("LockNote-") && a.name.ends_with(".exe"))
-        })
-        .or_else(|| {
-            rel.assets.iter().find(|a| {
-                a.name == "file-manager.exe"
-                    || (a.name.starts_with(ASSET_PREFIX) && a.name.ends_with(".exe"))
-            })
-        })
-        .cloned();
+    let asset = pick_asset(&rel.assets).cloned();
 
     let (download_url, asset_name) = match asset {
         Some(a) => (a.browser_download_url, a.name),
@@ -133,16 +121,42 @@ pub async fn check_for_update() -> Result<UpdateInfo, String> {
     })
 }
 
+/// Pick the release asset for the current platform:
+/// Windows -> LockNote.exe, macOS -> LockNote-macOS.zip.
+#[cfg(windows)]
+fn pick_asset(assets: &[GhAsset]) -> Option<&GhAsset> {
+    assets
+        .iter()
+        .find(|a| {
+            a.name.eq_ignore_ascii_case("LockNote.exe")
+                || (a.name.starts_with("LockNote-") && a.name.ends_with(".exe"))
+        })
+        .or_else(|| {
+            assets.iter().find(|a| {
+                a.name == "file-manager.exe"
+                    || (a.name.starts_with(ASSET_PREFIX) && a.name.ends_with(".exe"))
+            })
+        })
+}
+
+#[cfg(target_os = "macos")]
+fn pick_asset(assets: &[GhAsset]) -> Option<&GhAsset> {
+    assets.iter().find(|a| {
+        a.name.eq_ignore_ascii_case("LockNote-macOS.zip")
+            || (a.name.starts_with("LockNote-") && a.name.ends_with("-macOS.zip"))
+    })
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn pick_asset(_assets: &[GhAsset]) -> Option<&GhAsset> {
+    None
+}
+
 pub async fn download_and_apply_update(download_url: &str) -> Result<(), String> {
     if download_url.is_empty() {
         return Err("缺少更新包下载地址 / Missing update download URL".into());
     }
     let current_exe = std::env::current_exe().map_err(|e| format!("定位当前程序失败 / Failed to locate the current program: {e}"))?;
-    let exe_dir = current_exe
-        .parent()
-        .ok_or_else(|| "无法定位程序目录 / Cannot locate the program folder".to_string())?;
-    let new_exe_path: PathBuf = exe_dir.join("file-manager.update.exe");
-    let bat_path: PathBuf = std::env::temp_dir().join("fm_self_update.bat");
 
     let client = reqwest::Client::builder()
         .user_agent("FileManager-Updater/1.0")
@@ -162,12 +176,17 @@ pub async fn download_and_apply_update(download_url: &str) -> Result<(), String>
     if bytes.len() < 100_000 {
         return Err("下载的更新包异常过小，已取消替换 / Downloaded update is suspiciously small; replacement cancelled".into());
     }
-    fs::write(&new_exe_path, &bytes).map_err(|e| format!("写入更新包失败 / Failed to write the update package: {e}"))?;
 
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x08000000;
+        let exe_dir = current_exe
+            .parent()
+            .ok_or_else(|| "无法定位程序目录 / Cannot locate the program folder".to_string())?;
+        let new_exe_path: PathBuf = exe_dir.join("file-manager.update.exe");
+        let bat_path: PathBuf = std::env::temp_dir().join("fm_self_update.bat");
+        fs::write(&new_exe_path, &bytes).map_err(|e| format!("写入更新包失败 / Failed to write the update package: {e}"))?;
         let cur_str = current_exe.to_string_lossy();
         let new_str = new_exe_path.to_string_lossy();
         let script = format!(
@@ -186,6 +205,51 @@ pub async fn download_and_apply_update(download_url: &str) -> Result<(), String>
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()
             .map_err(|e| format!("启动更新脚本失败 / Failed to start the update script: {e}"))?;
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        // current_exe = LockNote.app/Contents/MacOS/LockNote
+        let app_bundle = current_exe
+            .ancestors()
+            .nth(3)
+            .filter(|p| p.extension().map(|e| e == "app").unwrap_or(false))
+            .ok_or_else(|| "无法定位应用包 / Cannot locate the app bundle".to_string())?
+            .to_path_buf();
+        let tmp = std::env::temp_dir().join("locknote_update");
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).map_err(|e| format!("创建临时目录失败 / Failed to create temp folder: {e}"))?;
+        let zip_path = tmp.join("LockNote-macOS.zip");
+        fs::write(&zip_path, &bytes).map_err(|e| format!("写入更新包失败 / Failed to write the update package: {e}"))?;
+        let status = std::process::Command::new("/usr/bin/ditto")
+            .args(["-x", "-k"])
+            .arg(&zip_path)
+            .arg(&tmp)
+            .status()
+            .map_err(|e| format!("解压更新包失败 / Failed to unzip the update: {e}"))?;
+        if !status.success() {
+            return Err("解压更新包失败 / Failed to unzip the update".into());
+        }
+        let new_app = tmp.join("LockNote.app");
+        if !new_app.exists() {
+            return Err("更新包里没有 LockNote.app / LockNote.app not found in update package".into());
+        }
+        // Replace the bundle after this process exits, clear quarantine, relaunch.
+        let script = format!(
+            "sleep 1; rm -rf '{app}'; mv '{new}' '{app}'; xattr -dr com.apple.quarantine '{app}' 2>/dev/null; open '{app}'",
+            app = app_bundle.to_string_lossy(),
+            new = new_app.to_string_lossy(),
+        );
+        std::process::Command::new("/bin/sh")
+            .args(["-c", &script])
+            .spawn()
+            .map_err(|e| format!("启动更新脚本失败 / Failed to start the update script: {e}"))?;
+    }
+
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        let _ = (&current_exe, &bytes);
+        return Err("当前平台不支持自动更新 / Auto-update is not supported on this platform".into());
     }
 
     Ok(())
