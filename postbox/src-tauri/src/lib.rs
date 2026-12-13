@@ -949,12 +949,16 @@ async fn mail_get(
     {
         let mut g = state.inner.lock().await;
         if let Some(cached) = g.body_cache.get(&(account_id.clone(), folder_key.clone(), uid)) {
-            return Ok(serde_json::to_value(cached).unwrap_or(Value::Null));
+            if !cached.html.contains("cid:") && !cached.html.contains("CID:") {
+                return Ok(serde_json::to_value(cached).unwrap_or(Value::Null));
+            }
         }
         if let Some(disk_cached) = g.store.load_mail_body(&account_id, &folder_key, uid) {
-            g.body_cache
-                .insert((account_id, folder_key, uid), disk_cached.clone());
-            return Ok(serde_json::to_value(disk_cached).unwrap_or(Value::Null));
+            if !disk_cached.html.contains("cid:") && !disk_cached.html.contains("CID:") {
+                g.body_cache
+                    .insert((account_id, folder_key, uid), disk_cached.clone());
+                return Ok(serde_json::to_value(disk_cached).unwrap_or(Value::Null));
+            }
         }
     }
     let full = with_account_session(&state, &app, &account_id, |session, acct| {

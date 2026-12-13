@@ -24,6 +24,8 @@ let currentFolderKey = 'INBOX';
 let baseList = [];   // 当前视图加载到的邮件（未加未读/星标筛选）
 let currentMail = null; // 当前打开的完整邮件
 let selectedKey = null;
+let selectedKeys = new Set();
+let lastAnchorKey = null;
 let listFilter = 'all'; // all | unread | starred，叠加在当前视图上
 let query = '';
 let folderCache = new Map(); // accountId -> [{key,name}]
@@ -84,13 +86,14 @@ function intervalLabel(a) {
 }
 function intervalMinutes(sec) {
   if (!sec) return 0;
-  return [1, 5, 15, 30, 60].includes(Math.round(sec / 60)) ? Math.round(sec / 60) : 5;
+  return [1, 2, 5, 15, 30, 60].includes(Math.round(sec / 60)) ? Math.round(sec / 60) : 5;
 }
 function intervalOptionsHtml(currentMin) {
   const opts = [
-    { value: 1, label: t('optMin1') }, { value: 5, label: t('optMin5') },
-    { value: 15, label: t('optMin15') }, { value: 30, label: t('optMin30') },
-    { value: 60, label: t('optHour1') }, { value: 0, label: t('optManual') },
+    { value: 1, label: t('optMin1') }, { value: 2, label: t('optMin2') },
+    { value: 5, label: t('optMin5') }, { value: 15, label: t('optMin15') },
+    { value: 30, label: t('optMin30') }, { value: 60, label: t('optHour1') },
+    { value: 0, label: t('optManual') },
   ];
   return opts.map((o) => '<option value="' + o.value + '"' + (o.value === currentMin ? ' selected' : '') + '>' + o.label + '</option>').join('');
 }
@@ -264,19 +267,20 @@ function playNewMailSound() {
   } catch (_) {}
 }
 
-async function setNotifications(enabled) {
+async function setNotifications(enabled, silentToast = false) {
   prefs.notificationsEnabled = enabled;
   applyNotifyToggle();
   if (enabled) {
-    playNewMailSound();
+    if (!silentToast) playNewMailSound();
     if (window.Notification && Notification.permission === 'default') {
       Notification.requestPermission().catch(() => {});
     }
   }
   try { await api.setPrefs({ notificationsEnabled: enabled }); } catch (_) { /* 保存失败不影响当前显示 */ }
-  toast(enabled ? t('notifyTurnedOn') : t('notifyTurnedOff'));
+  if (!silentToast) toast(enabled ? t('notifyTurnedOn') : t('notifyTurnedOff'));
 }
-document.getElementById('notifyToggle').addEventListener('click', () => setNotifications(!notificationsOn()));
+const notifyToggleBtn = $('notifyToggle');
+if (notifyToggleBtn) notifyToggleBtn.addEventListener('click', () => setNotifications(!notificationsOn()));
 
 /* ---------- 左栏 ---------- */
 let proxyInfo = null; // 主进程自动探测到的代理状态（只读显示，无手动配置入口）
@@ -366,8 +370,17 @@ function renderList() {
   if (listFilter === 'unread') sub = t('subUnread', { count: list.length });
   else if (listFilter === 'starred') sub = t('subStarred', { count: list.length }) + (unread ? t('subUnreadSuffix', { unread }) : '');
   else sub = t('subAll', { count: list.length }) + (unread ? t('subUnreadSuffix', { unread }) : '');
-  $('listSub').textContent = sub + (query ? t('subQuerySuffix', { query }) : '');
-  $('markAllBtn').style.visibility = baseUnread ? 'visible' : 'hidden';
+  $('listSub').textContent = selectedKeys.size > 1
+    ? t('selectedCountSub', { count: selectedKeys.size })
+    : sub + (query ? t('subQuerySuffix', { query }) : '');
+  const batchDelBtn = $('batchDelBtn');
+  if (batchDelBtn) {
+    batchDelBtn.hidden = selectedKeys.size <= 1;
+    if (selectedKeys.size > 1) {
+      batchDelBtn.textContent = t(inTrashView() ? 'batchPurgeBtn' : 'batchDeleteBtn', { count: selectedKeys.size });
+    }
+  }
+  $('markAllBtn').hidden = !(baseUnread && selectedKeys.size <= 1);
 
   const el = $('list');
   if (!list.length) {
@@ -383,7 +396,7 @@ function renderList() {
     const meta = providerMeta((accountOf(m.accountId) || {}).provider);
     const f = splitFrom(m.from);
     const showTag = currentView.type !== 'account' || !!query;
-    return '<div class="mail' + (m.seen ? '' : ' unread') + (keyOf(m) === selectedKey ? ' sel' : '') + '">' +
+    return '<div class="mail' + (m.seen ? '' : ' unread') + (keyOf(m) === selectedKey || selectedKeys.has(keyOf(m)) ? ' sel' : '') + '">' +
       '<button type="button" class="mail-open" data-mail="' + esc(m.accountId) + ':' + m.uid + '">' +
       '<span class="row1">' +
         (!m.seen ? '<span class="udot" aria-label="' + esc(t('unreadAria')) + '"></span>' : '') +
@@ -435,8 +448,11 @@ async function loadList() {
       return;
     }
   }
-  // 当前选中的邮件若不在新列表里，清空右侧
+  // 当前选中的邮件若不在新列表里，清空右侧并同步清理多选集合
   if (selectedKey && !baseList.some((m) => keyOf(m) === selectedKey)) { currentMail = null; selectedKey = null; }
+  for (const k of [...selectedKeys]) {
+    if (!baseList.some((m) => keyOf(m) === k)) selectedKeys.delete(k);
+  }
   renderSide();
   renderList();
   // 当前尚未选中邮件时（首次进入或切换全部/星标/账号），默认打开并展示第一封信
@@ -458,6 +474,8 @@ let openMailSeq = 0;
 async function openMail(m) {
   const seq = ++openMailSeq;
   selectedKey = keyOf(m);
+  selectedKeys = new Set([selectedKey]);
+  lastAnchorKey = selectedKey;
   renderList();
   const loadingTimer = setTimeout(() => {
     if (seq !== openMailSeq) return;
@@ -483,6 +501,8 @@ async function openMail(m) {
 }
 
 /* ---------- 右栏：读信 ---------- */
+const TRASH_ICON_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.2h11M6 4.2V2.7a.7.7 0 0 1 .7-.7h2.6a.7.7 0 0 1 .7.7v1.5M4.2 4.2l.6 8.4a1.2 1.2 0 0 0 1.2 1.1h4a1.2 1.2 0 0 0 1.2-1.1l.6-8.4M6.6 6.8v4.2M9.4 6.8v4.2"/></svg>';
+
 function renderRead() {
   const pane = $('readPane');
   const m = currentMail;
@@ -512,8 +532,8 @@ function renderRead() {
         '<button type="button" class="chip-btn" data-act="star">' + (flagged ? t('unstarBtn') : t('starBtn')) + '</button>' +
         '<button type="button" class="chip-btn" data-act="unread">' + (seen ? t('markUnreadBtn') : t('markReadBtn')) + '</button>' +
         (inTrash
-          ? '<button type="button" class="chip-btn danger" data-act="delete">' + t('purgeBtn') + '</button>'
-          : '<button type="button" class="chip-btn danger" data-act="delete">' + t('deleteBtn') + '</button>') +
+          ? '<button type="button" class="chip-btn danger" data-act="delete">' + TRASH_ICON_SVG + '<span>' + t('purgeBtn') + '</span></button>'
+          : '<button type="button" class="chip-btn danger" data-act="delete">' + TRASH_ICON_SVG + '<span>' + t('deleteBtn') + '</span></button>') +
       '</div>' +
     '</div>' +
     '<div class="read-meta-row">' +
@@ -920,11 +940,40 @@ $('list').addEventListener('click', async (e) => {
   }
   const btn = e.target.closest('[data-mail]');
   if (btn) {
-    const [accountId, uid] = btn.getAttribute('data-mail').split(':');
+    const key = btn.getAttribute('data-mail');
+    const [accountId, uid] = key.split(':');
     const m = baseList.find((x) => x.accountId === accountId && String(x.uid) === uid);
-    if (m) openMail(m);
+    if (!m) return;
+    if (e.shiftKey) {
+      e.preventDefault();
+      const list = viewList();
+      const anchor = lastAnchorKey || selectedKey || key;
+      const i1 = list.findIndex((x) => keyOf(x) === anchor);
+      const i2 = list.findIndex((x) => keyOf(x) === key);
+      if (i1 >= 0 && i2 >= 0) {
+        selectedKeys = new Set(list.slice(Math.min(i1, i2), Math.max(i1, i2) + 1).map(keyOf));
+      } else {
+        selectedKeys = new Set([key]);
+        lastAnchorKey = key;
+      }
+      renderList();
+      return;
+    }
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      if (!selectedKeys.size && selectedKey) selectedKeys.add(selectedKey);
+      if (selectedKeys.has(key)) selectedKeys.delete(key);
+      else selectedKeys.add(key);
+      lastAnchorKey = key;
+      renderList();
+      return;
+    }
+    selectedKeys = new Set([key]);
+    lastAnchorKey = key;
+    openMail(m);
   }
 });
+$('batchDelBtn')?.addEventListener('click', () => deleteSelectedMails());
 document.querySelector('.filter-switch').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-filter]');
   if (!btn) return;
@@ -942,12 +991,31 @@ $('readPane').addEventListener('click', async (e) => {
   if (!btn || !currentMail) return;
   const act = btn.getAttribute('data-act');
   const m = baseList.find((x) => keyOf(x) === selectedKey) || { accountId: currentMail.accountId, uid: currentMail.uid, flagged: false, seen: true };
+  await executeMailAction(act, m);
+});
+function inTrashView() { return currentView.type === 'account' && currentFolderKey === 'Trash'; }
+/**
+ * 执行邮件操作（回复、转发、星标、标为已读/未读、删除），供阅读区按钮和邮件列表右键菜单共用。
+ */
+async function executeMailAction(act, m) {
+  if (!m) return;
   const folder = folderForMail(m);
-  if (act === 'reply') {
-    const from = currentMail.from.match(/[\w.+-]+@[\w-]+\.[\w.]+/);
-    openCompose({ title: t('replyTitle'), accountId: currentMail.accountId, to: from ? from[0] : '', subject: 'Re: ' + currentMail.subject, body: '\n\n---- ' + t('replyTitle') + ' ----\n' + (currentMail.text || '') });
-  } else if (act === 'forward') {
-    openCompose({ title: t('forwardTitle'), accountId: currentMail.accountId, to: '', subject: 'Fw: ' + currentMail.subject, body: t('forwardHeader', { from: currentMail.from, subject: currentMail.subject, body: currentMail.text || '' }) });
+  if (act === 'reply' || act === 'forward') {
+    let detail = (currentMail && currentMail.accountId === m.accountId && currentMail.uid === m.uid) ? currentMail : null;
+    if (!detail) {
+      try {
+        detail = await withLoading(t('loadingMail'), () => api.getMail(m.accountId, m.uid, folder));
+      } catch (ex) {
+        toast(t('openMailFailed', { error: ex.message || ex }));
+        return;
+      }
+    }
+    if (act === 'reply') {
+      const from = (detail.from || '').match(/[\w.+-]+@[\w-]+\.[\w.]+/);
+      openCompose({ title: t('replyTitle'), accountId: detail.accountId, to: from ? from[0] : '', subject: 'Re: ' + detail.subject, body: '\n\n---- ' + t('replyTitle') + ' ----\n' + (detail.text || '') });
+    } else {
+      openCompose({ title: t('forwardTitle'), accountId: detail.accountId, to: '', subject: 'Fw: ' + detail.subject, body: t('forwardHeader', { from: detail.from, subject: detail.subject, body: detail.text || '' }) });
+    }
   } else if (act === 'star') {
     try {
       await withLoading(m.flagged ? t('unstarLoading') : t('starLoading'), () => api.flagMail(m.accountId, m.uid, !m.flagged, folder));
@@ -957,23 +1025,50 @@ $('readPane').addEventListener('click', async (e) => {
     } catch (ex) { toast(t('starFailed', { error: ex.message || ex })); }
   } else if (act === 'unread') {
     try {
-      await withLoading(m.seen ? t('markUnreadLoading') : t('markReadLoading'), () => api.markMail(m.accountId, m.uid, !m.seen ? true : false, folder));
+      await withLoading(m.seen ? t('markUnreadLoading') : t('markReadLoading'), () => api.markMail(m.accountId, m.uid, !m.seen, folder));
       m.seen = !m.seen;
       renderSide(); renderList(); renderRead();
     } catch (ex) { toast(t('markFailed', { error: ex.message || ex })); }
   } else if (act === 'delete') {
-    if (!confirm(inTrashView() ? t('confirmPurgeMail') : t('confirmDeleteMail'))) return;
+    const isTrash = folder === 'Trash' || inTrashView();
+    if (!confirm(isTrash ? t('confirmPurgeMail') : t('confirmDeleteMail'))) return;
     try {
       await withLoading(t('deletingMail'), async () => {
         await api.deleteMail(m.accountId, m.uid, folder);
-        currentMail = null; selectedKey = null;
+        selectedKeys.delete(keyOf(m));
+        if (keyOf(m) === selectedKey) { currentMail = null; selectedKey = null; }
         await loadList();
       });
-      toast(inTrashView() ? t('purgedToast') : t('movedToTrashToast'));
+      toast(isTrash ? t('purgedToast') : t('movedToTrashToast'));
     } catch (ex) { toast(t('deleteFailed', { error: ex.message || ex })); }
   }
-});
-function inTrashView() { return currentView.type === 'account' && currentFolderKey === 'Trash'; }
+}
+
+/**
+ * 批量删除当前多选的邮件。
+ */
+async function deleteSelectedMails() {
+  const targets = baseList.filter((m) => selectedKeys.has(keyOf(m)));
+  if (!targets.length) return;
+  if (targets.length === 1) {
+    await executeMailAction('delete', targets[0]);
+    return;
+  }
+  const isTrash = inTrashView();
+  if (!confirm(t(isTrash ? 'confirmPurgeMulti' : 'confirmDeleteMulti', { count: targets.length }))) return;
+  try {
+    await withLoading(t('deletingMail'), async () => {
+      for (const m of targets) {
+        await api.deleteMail(m.accountId, m.uid, folderForMail(m));
+        if (keyOf(m) === selectedKey) { currentMail = null; selectedKey = null; }
+      }
+      selectedKeys.clear();
+      lastAnchorKey = null;
+      await loadList();
+    });
+    toast(t(isTrash ? 'purgedMultiToast' : 'movedToTrashMultiToast', { count: targets.length }));
+  } catch (ex) { toast(t('deleteFailed', { error: ex.message || ex })); }
+}
 $('search').addEventListener('input', (e) => {
   query = e.target.value.trim();
   clearTimeout(searchTimer);
@@ -1005,13 +1100,20 @@ $('refreshBtn').addEventListener('click', async () => {
 
 // 左侧账号卡片右键菜单：切换文件夹（收件箱/已发送/草稿箱/已删除）、立即收取或编辑设置
 const acctMenu = $('acctMenu');
+const mailMenu = $('mailMenu');
+let mailMenuTargetKey = null;
 function hideAcctMenu() {
   if (acctMenu) acctMenu.hidden = true;
+}
+function hideMailMenu() {
+  if (mailMenu) mailMenu.hidden = true;
+  mailMenuTargetKey = null;
 }
 $('accounts').addEventListener('contextmenu', (e) => {
   const card = e.target.closest('[data-acct]');
   if (!card || !acctMenu) return;
   e.preventDefault();
+  hideMailMenu();
   const id = card.getAttribute('data-acct');
   const a = accounts.find((x) => x.id === id);
   if (!a) return;
@@ -1059,9 +1161,70 @@ acctMenu.addEventListener('click', async (e) => {
     renderManageEdit(id);
   }
 });
-document.addEventListener('click', (e) => { if (!e.target.closest('#acctMenu')) hideAcctMenu(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideAcctMenu(); });
-window.addEventListener('blur', hideAcctMenu);
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#acctMenu')) hideAcctMenu();
+  if (!e.target.closest('#mailMenu')) hideMailMenu();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { hideAcctMenu(); hideMailMenu(); }
+  if (e.key === 'Delete' && selectedKeys.size > 0 && !document.querySelector('.overlay.open') && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) {
+    e.preventDefault();
+    deleteSelectedMails();
+  }
+});
+window.addEventListener('blur', () => { hideAcctMenu(); hideMailMenu(); });
+$('list').addEventListener('scroll', hideMailMenu);
+
+// 中栏邮件列表右键菜单：显示回复、转发、星标、标为已读/未读与删除
+$('list').addEventListener('contextmenu', (e) => {
+  const row = e.target.closest('.mail');
+  if (!row || !mailMenu) return;
+  const openBtn = row.querySelector('[data-mail]');
+  const key = openBtn ? openBtn.getAttribute('data-mail') : '';
+  const m = baseList.find((x) => keyOf(x) === key);
+  if (!m) return;
+  e.preventDefault();
+  hideAcctMenu();
+  mailMenuTargetKey = key;
+  if (selectedKeys.size > 1 && selectedKeys.has(key)) {
+    const isTrash = inTrashView();
+    mailMenu.innerHTML =
+      '<button type="button" class="danger" data-mail-act="batch-delete">' + TRASH_ICON_SVG + '<span>' + t(isTrash ? 'batchPurgeBtn' : 'batchDeleteBtn', { count: selectedKeys.size }) + '</span></button>' +
+      '<div class="ctx-sep" role="separator"></div>' +
+      '<button type="button" data-mail-act="clear-sel">' + t('clearSelection') + '</button>';
+  } else {
+    if (!selectedKeys.has(key)) {
+      selectedKeys = new Set([key]);
+      lastAnchorKey = key;
+      renderList();
+    }
+    const isTrash = folderForMail(m) === 'Trash' || inTrashView();
+    mailMenu.innerHTML =
+      '<button type="button" data-mail-act="reply">' + t('replyBtn') + '</button>' +
+      '<button type="button" data-mail-act="forward">' + t('forwardBtn') + '</button>' +
+      '<button type="button" data-mail-act="star">' + (m.flagged ? t('unstarBtn') : t('starBtn')) + '</button>' +
+      '<button type="button" data-mail-act="unread">' + (m.seen ? t('markUnreadBtn') : t('markReadBtn')) + '</button>' +
+      '<div class="ctx-sep" role="separator"></div>' +
+      '<button type="button" class="danger" data-mail-act="delete">' + TRASH_ICON_SVG + '<span>' + (isTrash ? t('purgeBtn') : t('deleteBtn')) + '</span></button>';
+  }
+  mailMenu.hidden = false;
+  const mw = mailMenu.offsetWidth || 176;
+  const mh = mailMenu.offsetHeight || 220;
+  const x = Math.min(e.clientX, window.innerWidth - mw - 8);
+  const y = Math.min(e.clientY, window.innerHeight - mh - 8);
+  mailMenu.style.left = Math.max(8, x) + 'px';
+  mailMenu.style.top = Math.max(8, y) + 'px';
+});
+mailMenu.addEventListener('click', async (e) => {
+  const actBtn = e.target.closest('[data-mail-act]');
+  if (!actBtn) return;
+  const act = actBtn.getAttribute('data-mail-act');
+  const m = baseList.find((x) => keyOf(x) === mailMenuTargetKey);
+  hideMailMenu();
+  if (act === 'batch-delete') { await deleteSelectedMails(); return; }
+  if (act === 'clear-sel') { selectedKeys = selectedKey ? new Set([selectedKey]) : new Set(); renderList(); return; }
+  if (m) await executeMailAction(act, m);
+});
 $('composeBtn').addEventListener('click', () => openCompose());
 $('composeClose').addEventListener('click', closeCompose);
 $('composeForm').addEventListener('submit', async (e) => {
@@ -1186,6 +1349,8 @@ async function openSyncSettingsModal() {
       : intervalMinutes((accounts[0] && accounts[0].pollSeconds) ?? 300);
     sel.innerHTML = intervalOptionsHtml(defMin);
   }
+  const notifyEl = $('syncNotifyEnabled');
+  if (notifyEl) notifyEl.checked = notificationsOn();
   const autoEl = $('syncAutoStart');
   if (autoEl) {
     autoEl.checked = false;
@@ -1204,12 +1369,17 @@ if ($('syncSettingsSave')) {
     const sel = $('syncGlobalInterval');
     const minutes = Number(sel ? sel.value : 5);
     const pollSeconds = minutes * 60;
+    const notifyEl = $('syncNotifyEnabled');
+    const notifyEnabled = notifyEl ? Boolean(notifyEl.checked) : notificationsOn();
     const autoEl = $('syncAutoStart');
     const autoEnabled = autoEl ? Boolean(autoEl.checked) : null;
     try {
       await withLoading(t('applyingSyncSettings'), async () => {
         prefs.defaultPollMinutes = minutes;
         await api.setPrefs({ defaultPollMinutes: minutes }).catch(() => {});
+        if (notifyEnabled !== notificationsOn()) {
+          await setNotifications(notifyEnabled, true);
+        }
         await Promise.all(accounts.map((a) => api.updateAccount(a.id, { pollSeconds })));
         if (autoEnabled !== null && api.setAutoStart) {
           await api.setAutoStart(autoEnabled);

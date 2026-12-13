@@ -515,6 +515,9 @@ pub async fn get_full_mail(
         })
         .collect();
 
+    let raw_html = parsed.body_html(0).map(|s| s.into_owned()).unwrap_or_default();
+    let html = resolve_inline_cid_images(&parsed, raw_html);
+
     Ok(MailFull {
         account_id: account.id.clone(),
         account_name: acct_name,
@@ -525,9 +528,56 @@ pub async fn get_full_mail(
         subject: parsed.subject().unwrap_or("(无主题)").to_string(),
         date: format_date_iso(parsed.date()),
         text: parsed.body_text(0).map(|s| s.into_owned()).unwrap_or_default(),
-        html: parsed.body_html(0).map(|s| s.into_owned()).unwrap_or_default(),
+        html,
         attachments,
     })
+}
+
+/// 将 HTML 正文中的 `cid:...` 内联图片引用替换为 `data:...;base64,...`，确保 WebView2 能直接显示内嵌图片。
+fn resolve_inline_cid_images(parsed: &mail_parser::Message<'_>, mut html: String) -> String {
+    if html.is_empty() || (!html.contains("cid:") && !html.contains("CID:")) {
+        return html;
+    }
+    for part in &parsed.parts {
+        let data = part.contents();
+        if data.is_empty() {
+            continue;
+        }
+        let ct = part
+            .content_type()
+            .map(|c| match c.subtype() {
+                Some(sub) => format!("{}/{}", c.ctype(), sub),
+                None => c.ctype().to_string(),
+            })
+            .unwrap_or_else(|| "image/png".into());
+        let mut keys: Vec<String> = Vec::new();
+        if let Some(raw_cid) = part.content_id() {
+            let cid = raw_cid.trim().trim_start_matches('<').trim_end_matches('>');
+            if !cid.is_empty() {
+                keys.push(cid.to_string());
+                let encoded = cid.replace('@', "%40");
+                if encoded != cid {
+                    keys.push(encoded);
+                }
+            }
+        }
+        if let Some(name) = part.attachment_name() {
+            let name = name.trim();
+            if !name.is_empty() {
+                keys.push(name.to_string());
+            }
+        }
+        if keys.is_empty() {
+            continue;
+        }
+        let data_uri = format!("data:{};base64,{}", ct, B64.encode(data));
+        for k in keys {
+            for prefix in ["cid:", "CID:"] {
+                html = html.replace(&format!("{prefix}{k}"), &data_uri);
+            }
+        }
+    }
+    html
 }
 
 pub async fn set_flag(
