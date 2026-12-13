@@ -218,8 +218,28 @@ fn prefs_get(state: State<'_, AppState>) -> Map<String, Value> {
 }
 
 #[tauri::command]
-fn prefs_set(state: State<'_, AppState>, patch: Map<String, Value>) -> Map<String, Value> {
-    state.runtime.read().map(|rt| rt.store.save_prefs(patch)).unwrap_or_default()
+fn prefs_set(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    patch: Map<String, Value>,
+) -> Map<String, Value> {
+    let lang_changed = patch.contains_key("language");
+    let (saved, en) = match state.runtime.read() {
+        Ok(rt) => {
+            let saved = rt.store.save_prefs(patch);
+            let en = if lang_changed {
+                Some(tray_is_english(&rt.data_dir))
+            } else {
+                None
+            };
+            (saved, en)
+        }
+        Err(_) => (Map::new(), None),
+    };
+    if let Some(en) = en {
+        apply_window_and_tray_locale(&app, en);
+    }
+    saved
 }
 
 #[tauri::command]
@@ -333,7 +353,7 @@ fn file_export_backup(data: Value, password: Option<String>, filename: Option<St
     };
     let name = filename
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| "秘记备份.json".to_string());
+        .unwrap_or_else(|| "LockNote-backup.json".to_string());
     save_with_dialog(&name, &out)
 }
 
@@ -357,6 +377,28 @@ fn tray_is_english(user_dir: &Path) -> bool {
         }
     }
     false
+}
+
+fn build_tray_menu(app: &tauri::AppHandle, en: bool) -> tauri::Result<Menu<tauri::Wry>> {
+    let show_item = MenuItem::with_id(app, "show", if en { "Open / Show" } else { "打开 / 显示" }, true, None::<&str>)?;
+    let open_dir_item = MenuItem::with_id(app, "open_dir", if en { "Open Data Folder" } else { "打开数据目录" }, true, None::<&str>)?;
+    let sep = PredefinedMenuItem::separator(app)?;
+    let quit_item = MenuItem::with_id(app, "quit", if en { "Quit" } else { "退出" }, true, None::<&str>)?;
+    Menu::with_items(app, &[&show_item, &open_dir_item, &sep, &quit_item])
+}
+
+/// Sync native window title, tray tooltip, and tray menu to the active language.
+fn apply_window_and_tray_locale(app: &tauri::AppHandle, en: bool) {
+    let title = if en { "LockNote" } else { "秘记" };
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.set_title(title);
+    }
+    if let Some(tray) = app.tray_by_id("main-tray") {
+        let _ = tray.set_tooltip(Some(title));
+        if let Ok(menu) = build_tray_menu(app, en) {
+            let _ = tray.set_menu(Some(menu));
+        }
+    }
 }
 
 fn show_main_window(app: &tauri::AppHandle) {
@@ -384,15 +426,11 @@ pub fn run() {
                 }),
             });
 
-            let show_item = MenuItem::with_id(app, "show", if en { "Open / Show" } else { "打开 / 显示" }, true, None::<&str>)?;
-            let open_dir_item = MenuItem::with_id(app, "open_dir", if en { "Open Data Folder" } else { "打开数据目录" }, true, None::<&str>)?;
-            let sep = PredefinedMenuItem::separator(app)?;
-            let quit_item = MenuItem::with_id(app, "quit", if en { "Quit" } else { "退出" }, true, None::<&str>)?;
-            let tray_menu = Menu::with_items(app, &[&show_item, &open_dir_item, &sep, &quit_item])?;
+            let tray_menu = build_tray_menu(app.handle(), en)?;
 
-            let mut tray_builder = TrayIconBuilder::new()
+            let mut tray_builder = TrayIconBuilder::with_id("main-tray")
                 .menu(&tray_menu)
-                .tooltip(if en { "LockNote" } else { "LockNote - 秘记" })
+                .tooltip(if en { "LockNote" } else { "秘记" })
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => show_main_window(app),
@@ -422,6 +460,7 @@ pub fn run() {
                 tray_builder = tray_builder.icon(icon);
             }
             let _ = tray_builder.build(app);
+            apply_window_and_tray_locale(app.handle(), en);
             Ok(())
         })
         .on_window_event(|window, event| {

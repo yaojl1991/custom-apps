@@ -39,26 +39,44 @@
 
   /* ---------- custom window titlebar (follows light/dark theme) ---------- */
   .win-titlebar{
-    display:flex;align-items:center;justify-content:space-between;height:36px;flex:none;
-    user-select:none;-webkit-user-select:none;
+    display:flex;align-items:center;justify-content:space-between;height:42px;flex:none;
+    padding:0 4px;user-select:none;-webkit-user-select:none;
   }
-  .win-title-left{flex:1;height:100%;display:flex;align-items:center;padding-left:6px;cursor:default}
-  .win-title-text{font-size:15px;font-weight:700;color:var(--ink);letter-spacing:.01em}
+  .win-title-left{flex:1;height:100%;display:flex;align-items:center;gap:9px;padding-left:6px;cursor:default;min-width:0}
+  .win-app-icon{width:22px;height:22px;border-radius:6px;object-fit:contain;flex:none}
+  .win-title-text{font-size:14px;font-weight:700;color:var(--ink);letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .win-controls{display:flex;align-items:center;gap:6px}
   .win-btn{
-    width:34px;height:28px;min-height:0;border-radius:10px;display:inline-flex;
+    width:34px;height:30px;min-height:0;border-radius:8px;display:inline-flex;
     align-items:center;justify-content:center;color:var(--muted);transition:background .12s,color .12s;
   }
-  .win-btn.win-ver{width:auto;padding:0 10px;border-radius:999px;font-size:12.5px;font-weight:600}
-  .win-btn.win-lang{width:auto;padding:0 10px;border-radius:999px;background:var(--card);font-size:12.5px;font-weight:600;gap:3px}
-  .win-btn.win-lang:hover{background:var(--card-hover)}
-  .win-btn.win-lang .lang-sep{opacity:.45;font-weight:400}
-  .win-btn.win-lang .lang-zh,.win-btn.win-lang .lang-en{opacity:.45}
-  .win-btn.win-lang[data-lang="zh"] .lang-zh,.win-btn.win-lang[data-lang="en"] .lang-en{opacity:1;color:var(--ink)}
-  .win-btn.win-theme{width:28px;height:28px;border-radius:999px;background:var(--card)}
+  .win-btn.win-ver{width:auto;height:32px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:600;background:var(--card);color:var(--ink)}
+  .lang-wrap{position:relative;display:inline-flex;align-items:center}
+  .win-btn.win-lang{width:32px;height:32px;padding:0;border-radius:999px;background:var(--card);font-size:11.5px;font-weight:700;color:var(--ink);letter-spacing:.02em}
+  .win-btn.win-lang:hover,.win-btn.win-lang[aria-expanded="true"]{background:var(--card-hover)}
+  .lang-menu{
+    position:absolute;top:calc(100% + 8px);right:0;z-index:80;display:none;min-width:166px;padding:6px;
+    background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.22);
+  }
+  .lang-menu.open{display:flex;flex-direction:column;gap:2px}
+  .lang-menu button{
+    display:flex;align-items:center;gap:12px;width:100%;padding:9px 12px;border-radius:10px;
+    font-size:13.5px;font-weight:600;color:var(--ink);text-align:left;transition:background .12s,color .12s;
+  }
+  .lang-menu button:hover{background:var(--chip)}
+  .lang-menu button.active{background:rgba(37,99,235,.12);color:#2563eb}
+  [data-theme="dark"] .lang-menu button.active{background:rgba(59,130,246,.16);color:#60a5fa}
+  .lang-menu .lang-code{font-size:11.5px;font-weight:700;min-width:22px;opacity:.72}
+  .lang-menu button.active .lang-code{opacity:1}
+  .lang-menu .lang-label{flex:1}
+  .lang-menu .lang-dot{width:7px;height:7px;border-radius:999px;background:currentColor;opacity:0;flex-shrink:0}
+  .lang-menu button.active .lang-dot{opacity:1}
+  .win-btn.win-theme{width:32px;height:32px;border-radius:999px;background:var(--card);color:var(--ink)}
+  [data-theme="dark"] .win-btn.win-theme{color:#f59e0b}
+  @media (prefers-color-scheme:dark){ :root:not([data-theme="light"]) .win-btn.win-theme{color:#f59e0b} }
   .win-btn.win-theme:hover{background:var(--card-hover)}
-  .win-btn.win-theme svg{width:15px;height:15px}
-  .win-sep{width:1px;height:16px;background:var(--line);margin:0 4px}
+  .win-btn.win-theme svg{width:16px;height:16px}
+  .win-sep{width:1px;height:18px;background:var(--line);margin:0 4px}
   .win-btn:hover{background:var(--chip);color:var(--ink)}
   .win-btn.win-close:hover{background:var(--danger);color:#fff}
 
@@ -173,14 +191,14 @@
   /* ---------- content (right): fixed height, header pinned, content scrolls inside ---------- */
   .editor{position:relative;overflow:hidden;padding:0;display:flex;flex-direction:column}
   /* 编辑/导出按钮行固定在右栏顶部，不跟内容一起滚 */
-  .ed-head{flex:none;display:flex;align-items:flex-start;justify-content:flex-start;gap:12px;padding:20px 36px 0}
+  .ed-head{flex:none;display:flex;align-items:flex-start;justify-content:flex-start;gap:12px;padding:16px 18px 0}
   /* 内容区高度固定（占满窗口剩余高度），整个窗口不出现页面级滚动。
      注意：滚动容器必须是白卡片本身（.content-box），不能是 .editor-scroll——
      之前滚动放在 .editor-scroll 上时，Chromium 会吞掉它的 padding-bottom，
      .field 又会把 pre 压扁，文字溢出卡片外、滚动条跑到面板最右边缘，看着像
      页面级滚动条。所以这里 .editor-scroll 只做固定高度的框（overflow:hidden，
      不滚动），滚动交给卡片自己。 */
-  .editor-scroll{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;padding:16px 36px 40px}
+  .editor-scroll{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;padding:14px 18px 20px}
   .editor-scroll .field{flex:1;min-height:0;display:flex;flex-direction:column;margin-bottom:0}
   .editor-empty{margin:auto;text-align:center;color:var(--muted);padding:40px 20px;width:100%}
   .editor-empty strong{display:block;color:var(--ink);font-size:17px;margin-bottom:5px}
@@ -199,7 +217,7 @@
   }
   /* 编辑态输入框：高度固定、占满窗口剩余高度，内容多了在框里面滚动，
      不随内容变长把页面撑长，下面不留大空白；取消/保存/导出那一行在上面不动 */
-  .field textarea{flex:1;min-height:0;height:100%;resize:none;overflow-y:scroll;padding:22px 26px;font-size:14.5px;line-height:1.95;letter-spacing:.015em;background:var(--edit-bg)}
+  .field textarea{flex:1;min-height:0;height:100%;resize:none;overflow-y:scroll;padding:18px 20px;font-size:14.5px;line-height:1.95;letter-spacing:.015em;background:var(--edit-bg)}
   .field input:focus,.field select:focus{background:var(--card-hover)}
   .field textarea:focus{background:var(--edit-bg)}
   [data-theme="dark"] .field textarea{border-color:#464840}
@@ -228,7 +246,7 @@
   .readonly-value.empty-value{color:var(--muted)}
   .content-box{
     background:var(--read-bg);border:1px solid var(--line);border-radius:14px;
-    padding:22px 26px;min-height:480px;margin:0;white-space:pre-wrap;word-break:break-word;
+    padding:18px 20px;min-height:480px;margin:0;white-space:pre-wrap;word-break:break-word;
     font-size:14.5px;line-height:1.95;letter-spacing:.015em;
   }
   .content-box.empty-value{color:var(--muted);font-family:inherit}
@@ -237,7 +255,7 @@
   .find-bar{
     /* 常驻显示：floating, overlays the top-right of the right pane, out of document flow,
        so it never moves the 编辑/导出 row or the content; Ctrl+F only focuses it, Esc only clears it */
-    position:absolute;top:12px;right:28px;z-index:5;
+    position:absolute;top:12px;right:18px;z-index:5;
     display:flex;align-items:center;gap:4px;
     background:var(--card);border:1px solid var(--line);border-radius:999px;
     padding:6px 8px 6px 16px;box-shadow:var(--shadow);
@@ -285,6 +303,23 @@
   }
   .modal input:focus{background:var(--card-hover)}
   .modal-actions{display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap}
+  .update-modal{width:min(520px,100%);user-select:none;-webkit-user-select:none}
+  .update-sub{margin-top:4px;font-size:13.5px;color:var(--muted)}
+  .update-sub-new{color:#10b981;font-weight:700}
+  .update-sub-date{color:var(--muted);margin-left:10px}
+  .update-notes-card{margin-top:16px;background:var(--bg);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+  .update-notes-head{padding:11px 16px;border-bottom:1px solid var(--line);font-size:13.5px;font-weight:700;color:var(--ink)}
+  .update-notes-scroll{max-height:240px;overflow-y:auto;padding:14px 16px;font-size:13.5px;line-height:1.7;color:var(--ink)}
+  .update-notes-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px}
+  .update-notes-list li{position:relative;padding-left:16px;word-break:break-word}
+  .update-notes-list li::before{content:"";position:absolute;left:0;top:9px;width:6px;height:6px;border-radius:50%;background:#3b82f6}
+  .update-notes-scroll code{background:var(--chip);padding:1px 6px;border-radius:6px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12.5px}
+  .update-footer{align-items:center;flex-wrap:nowrap}
+  .btn.update-primary,.btn.update-skip{flex:1;min-width:0;justify-content:center}
+  .btn.update-primary{background:#10b981;border-color:#10b981;color:#fff;font-weight:700}
+  .btn.update-primary:hover{background:#059669;border-color:#059669}
+  .btn.update-skip{background:var(--card);border-color:var(--line);color:var(--ink)}
+  .btn.update-skip:hover{background:var(--card-hover)}
   .btn.danger-solid{background:var(--danger);border-color:var(--danger);color:#fff}
   .toast{
     position:fixed;left:50%;bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));

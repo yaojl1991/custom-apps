@@ -319,6 +319,9 @@
       ? t("unlockDescAuto", { rules: rules.join(t("lockRuleJoin")) })
       : t("unlockDescManual");
     openLockModal("unlock", t("unlockPrivacyFolder"), unlockDesc, function(){
+      folders.forEach(function(f){
+        if(isFolderLocked(f)) expanded[f.id] = false;
+      });
       privacyUnlocked = true;
       resetIdleTimer();
       updateLockBtn();
@@ -356,27 +359,64 @@
   }
   applyTopbarLabels();
 
-  /* ---------- language (top-right 中 / EN toggle; default follows system) ---------- */
+  /* ---------- language (top-right ZH/EN dropdown; default follows system) ---------- */
+  function syncLanguageUI(){
+    var lang = window.I18N.getLang();
+    var btn = $("btnLanguage");
+    if(btn){
+      btn.textContent = lang === "en" ? "EN" : "ZH";
+      btn.setAttribute("data-lang", lang);
+    }
+    var menu = $("langMenu");
+    if(menu){
+      menu.querySelectorAll("button[data-lang]").forEach(function(item){
+        var active = item.getAttribute("data-lang") === lang;
+        item.classList.toggle("active", active);
+        item.setAttribute("aria-checked", active ? "true" : "false");
+      });
+    }
+  }
+  function closeLanguageMenu(){
+    var menu = $("langMenu");
+    var btn = $("btnLanguage");
+    if(menu) menu.classList.remove("open");
+    if(btn) btn.setAttribute("aria-expanded", "false");
+  }
   function applyLanguage(){
     window.I18N.applyStatic(document);
     applyTopbarLabels();
     updateLockBtn();
-    var btn = $("btnLanguage");
-    if(btn) btn.setAttribute("data-lang", window.I18N.getLang());
+    syncLanguageUI();
     renderTree();
     if(!isEditing) renderEditor();
     refreshPrivacyModal();
   }
-  if($("btnLanguage")){
-    $("btnLanguage").addEventListener("click", function(){
-      var next = window.I18N.getLang() === "zh" ? "en" : "zh";
-      window.I18N.setPreference(next);
-      if(window.fileManager) window.fileManager.setPrefs({ language: next }).catch(function(){});
-      applyLanguage();
+  if($("btnLanguage") && $("langMenu")){
+    $("btnLanguage").addEventListener("click", function(e){
+      e.stopPropagation();
+      var open = $("langMenu").classList.toggle("open");
+      $("btnLanguage").setAttribute("aria-expanded", open ? "true" : "false");
+    });
+    $("langMenu").addEventListener("click", function(e){
+      var item = e.target.closest("button[data-lang]");
+      if(!item) return;
+      var next = item.getAttribute("data-lang");
+      closeLanguageMenu();
+      if(next !== window.I18N.getLang() || window.I18N.getPreference() !== next){
+        window.I18N.setPreference(next);
+        if(window.fileManager) window.fileManager.setPrefs({ language: next }).catch(function(){});
+        applyLanguage();
+      }
+    });
+    document.addEventListener("click", function(e){
+      if($("langWrap") && !$("langWrap").contains(e.target)) closeLanguageMenu();
+    });
+    document.addEventListener("keydown", function(e){
+      if(e.key === "Escape" && $("langMenu").classList.contains("open")) closeLanguageMenu();
     });
   }
   window.I18N.applyStatic(document);
-  if($("btnLanguage")) $("btnLanguage").setAttribute("data-lang", window.I18N.getLang());
+  syncLanguageUI();
   $("btnExportBackup").addEventListener("click", function(){ exportAllBackup(); });
   if($("btnOpenDataDir")){
     $("btnOpenDataDir").addEventListener("click", function(){
@@ -1101,7 +1141,6 @@
           requireUnlock(function(){
             currentFolderId = key;
             selectedFolderId = key;
-            expanded[key] = true;
             viewingTodos = false;
             viewingTrash = false;
             renderTree();
@@ -1478,9 +1517,9 @@
   function renderTrashView(panel){
     var total = trashCount();
     var head =
-      '<div class="ed-head">' +
+      '<div class="ed-head" style="align-items:center">' +
         '<div style="display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px">' + I.trash + '<span>' + t("trashWithCount", { count: total }) + '</span></div>' +
-        '<div class="ed-top-actions">' +
+        '<div class="ed-top-actions" style="margin-left:auto">' +
           (total ? '<button class="btn small danger-solid" type="button" id="btnEmptyTrash">' + t("emptyTrash") + '</button>' : '') +
         '</div>' +
       '</div>';
@@ -2195,6 +2234,66 @@
   function renderAll(forceEditor){ updateLockBtn(); renderTree(); if(forceEditor || !isEditing) renderEditor(); persist(); }
 
   /* ---------- privacy lock modal & context actions ---------- */
+  var activeUpdateInfo = null;
+  function closeUpdateModal(){
+    if($("updateOverlay")) $("updateOverlay").classList.remove("open");
+    activeUpdateInfo = null;
+  }
+  function formatUpdateNotesHtml(raw){
+    var text = String(raw || "").trim();
+    if(!text) return '<p style="margin:0">' + esc(t("noReleaseNotes")) + '</p>';
+    var lines = text.split(/\r?\n/).map(function(l){ return l.trim(); }).filter(function(l){ return l && !/^#{1,4}\s/.test(l); });
+    var items = (lines.length ? lines : [text]).map(function(l){
+      var clean = l.replace(/^[-*•]\s+/, "");
+      var fmt = esc(clean)
+        .replace(/`([^`]+)`/g, "<code>$1</code>")
+        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      return "<li>" + fmt + "</li>";
+    });
+    return '<ul class="update-notes-list">' + items.join("") + "</ul>";
+  }
+  function showUpdateModal(info){
+    if(!$("updateOverlay") || !info) return;
+    activeUpdateInfo = info;
+    var cur = info.currentVersion || "0.0.1";
+    var dateHtml = info.publishedAt ? '<span class="update-sub-date">' + esc(info.publishedAt) + "</span>" : "";
+    if($("updateTitle")) $("updateTitle").textContent = t("newVersionTitle");
+    if($("updateSub")) $("updateSub").innerHTML = "v" + esc(cur) + ' → <span class="update-sub-new">v' + esc(info.latestVersion) + "</span>" + dateHtml;
+    if($("updateNotesTitle")) $("updateNotesTitle").textContent = t("releaseNotesTitle", { version: info.latestVersion });
+    if($("updateNotesScroll")) $("updateNotesScroll").innerHTML = formatUpdateNotesHtml(info.notes);
+    if($("updateNowBtn")){
+      $("updateNowBtn").disabled = false;
+      $("updateNowBtn").textContent = t("updateNow");
+    }
+    $("updateOverlay").classList.add("open");
+  }
+  if($("updateCloseBtn")) $("updateCloseBtn").addEventListener("click", closeUpdateModal);
+  if($("updateSkipBtn")){
+    $("updateSkipBtn").addEventListener("click", function(){
+      if(activeUpdateInfo && window.fileManager && window.fileManager.setPrefs){
+        window.fileManager.setPrefs({ skippedUpdateVersion: activeUpdateInfo.latestVersion }).catch(function(){});
+      }
+      closeUpdateModal();
+    });
+  }
+  if($("updateNowBtn")){
+    $("updateNowBtn").addEventListener("click", function(){
+      if(!activeUpdateInfo || !window.fileManager || !window.fileManager.installUpdate) return;
+      var btn = $("updateNowBtn");
+      btn.disabled = true;
+      btn.textContent = t("downloadingUpdate");
+      toast(t("downloadingUpdate"));
+      window.fileManager.installUpdate(activeUpdateInfo.downloadUrl).catch(function(err){
+        btn.disabled = false;
+        btn.textContent = t("updateNow");
+        toast(t("updateFailed", { error: err && err.message ? err.message : err }));
+      });
+    });
+  }
+  document.addEventListener("keydown", function(e){
+    if(e.key === "Escape" && $("updateOverlay") && $("updateOverlay").classList.contains("open")) closeUpdateModal();
+  });
+
   if($("btnCheckUpdate") && window.fileManager && window.fileManager.getVersion){
     window.fileManager.getVersion().then(function(v){
       if(v) $("btnCheckUpdate").textContent = "v" + v;
@@ -2217,24 +2316,26 @@
           toast(t("alreadyLatest", { version: (info && info.currentVersion) || "1.0.0" }));
           return;
         }
-        var cleanNotes = info.notes
-          ? info.notes.replace(/^#{1,6}\s*(.+)$/gm, "【$1】").replace(/^-\s+/gm, "• ").replace(/\*\*(.+?)\*\*/g, "$1").slice(0, 800)
-          : "";
-        var desc = t("updateDesc", { current: info.currentVersion, latest: info.latestVersion, notes: cleanNotes ? ("\n\n" + cleanNotes) : "" });
-        openConfirm(t("newVersionFound", { version: info.latestVersion }), desc, function(){
-          toast(t("downloadingUpdate"));
-          window.fileManager.installUpdate(info.downloadUrl).catch(function(err){
-            toast(t("updateFailed", { error: err && err.message ? err.message : err }));
-          });
-        });
-        var okBtn = $("confirmOk");
-        if(okBtn){ okBtn.textContent = t("updateNow"); okBtn.classList.remove("danger-solid"); okBtn.classList.add("primary"); }
+        showUpdateModal(info);
       }).catch(function(err){
         btn.textContent = oldText;
         btn.disabled = false;
         toast(t("checkUpdateFailed", { error: err && err.message ? err.message : err }));
       });
     });
+    if(window.fileManager && window.fileManager.checkUpdate){
+      setTimeout(function(){
+        Promise.all([
+          window.fileManager.getPrefs ? window.fileManager.getPrefs().catch(function(){ return {}; }) : Promise.resolve({}),
+          window.fileManager.checkUpdate()
+        ]).then(function(res){
+          var prefs = res[0], info = res[1];
+          if(info && info.hasUpdate && (!prefs || prefs.skippedUpdateVersion !== info.latestVersion)){
+            showUpdateModal(info);
+          }
+        }).catch(function(){});
+      }, 2500);
+    }
   }
   var closeActionPref = null;
   function handleCloseChoice(action){

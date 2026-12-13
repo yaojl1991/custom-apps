@@ -85,10 +85,11 @@ async function main() {
     assert(fs.existsSync(path.join(root, f)), '缺少文件：' + f);
   }
   const html = fs.readFileSync(path.join(root, 'renderer/index.html'), 'utf8');
-  for (const s of ['秘记', '搜索文件名或内容', '切换深浅模式']) {
+  for (const s of ['LockNote', '搜索文件名或内容', '切换深浅模式']) {
     assert(html.includes(s), '界面缺少：' + s);
   }
   const i18nJs = fs.readFileSync(path.join(root, 'renderer/i18n.js'), 'utf8');
+  assert(i18nJs.includes('秘记'), '中文语言包缺少：秘记');
   const js = fs.readFileSync(path.join(root, 'renderer/renderer.js'), 'utf8') + i18nJs;
   // 界面文案在 i18n 语言包里（中英两套），顶部/左侧按钮文案是 JS 动态填的，查渲染层 JS
   assert(html.includes('btnLanguage') && html.includes('i18n.js'), '右上角应有中/EN 语言切换按钮且加载 i18n.js');

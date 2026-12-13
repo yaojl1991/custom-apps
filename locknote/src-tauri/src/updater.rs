@@ -24,6 +24,8 @@ struct GhRelease {
     #[serde(default)]
     body: Option<String>,
     #[serde(default)]
+    published_at: Option<String>,
+    #[serde(default)]
     assets: Vec<GhAsset>,
 }
 
@@ -34,6 +36,7 @@ pub struct UpdateInfo {
     pub current_version: String,
     pub latest_version: String,
     pub notes: String,
+    pub published_at: String,
     pub download_url: String,
     pub asset_name: String,
 }
@@ -85,6 +88,7 @@ pub async fn check_for_update() -> Result<UpdateInfo, String> {
             current_version: CURRENT_VERSION.into(),
             latest_version: CURRENT_VERSION.into(),
             notes: String::new(),
+            published_at: String::new(),
             download_url: String::new(),
             asset_name: String::new(),
         });
@@ -92,6 +96,12 @@ pub async fn check_for_update() -> Result<UpdateInfo, String> {
 
     let latest = rel.tag_name.trim_start_matches(TAG_PREFIX).to_string();
     let has_update = parse_semver(&latest) > parse_semver(CURRENT_VERSION);
+    let published_at = rel
+        .published_at
+        .as_deref()
+        .and_then(|s| s.get(..10))
+        .unwrap_or("")
+        .to_string();
     let asset = rel
         .assets
         .iter()
@@ -117,6 +127,7 @@ pub async fn check_for_update() -> Result<UpdateInfo, String> {
         current_version: CURRENT_VERSION.into(),
         latest_version: latest,
         notes: rel.body.unwrap_or_default(),
+        published_at,
         download_url,
         asset_name,
     })

@@ -5,7 +5,6 @@ node_modules/
 **/LockNoteData/
 **/*.log
 *.tmp
-gmail-oauth-credentials.txt
+**/gmail-oauth-credentials.txt
 clipboard-manager-exe/
-mail-client-exe/
 **/AGENTS.md
