@@ -91,6 +91,15 @@
       });
     }
     const t = (k, p) => (window.I18N && window.I18N.t ? window.I18N.t(k, p) : k);
+    let bridgeToastTimer = null;
+    const showBridgeToast = (msg) => {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(bridgeToastTimer);
+      bridgeToastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    };
     const updOverlay = document.getElementById('updateOverlay');
     const updTitle = document.getElementById('updateTitle');
     const updSub = document.getElementById('updateSub');
@@ -200,12 +209,7 @@
           updBtn.disabled = false;
           const curVer = (info && info.currentVersion) || '0.0.1';
           if (!info || !info.hasUpdate) {
-            openUpdModal({
-              title: t('alreadyLatestTitle'),
-              sub: t('currentVersionSub', { version: curVer }),
-              body: t('alreadyLatestBody'),
-              buttons: [{ text: t('gotIt'), primary: true, onClick: closeUpdModal }],
-            });
+            showBridgeToast(t('alreadyLatestToast', { version: curVer }));
             return;
           }
           showAvailableUpdateModal(info);
