@@ -5,7 +5,7 @@
 ![Platform](https://img.shields.io/badge/平台-Windows-blue)
 ![Tauri](https://img.shields.io/badge/构建-Tauri-orange)
 
-👉 **[点此前往 Releases 下载最新版 PostBox.exe](https://github.com/yaojl1991/custom-apps/releases)**（免安装，双击运行；首次打开若被 Windows 拦截，点「更多信息 → 仍要运行」）
+👉 **[点此前往 Releases 下载最新版 PostBox.exe](https://github.com/yaojl1991/lite-apps/releases)**（免安装，双击运行；首次打开若被 Windows 拦截，点「更多信息 → 仍要运行」）
 
 ---
 

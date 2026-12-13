@@ -250,7 +250,7 @@
         currentVersion: '0.0.1',
         latestVersion: '0.0.2',
         publishedAt: '2026-12-13',
-        htmlUrl: 'https://github.com/yaojl1991/custom-apps/releases',
+        htmlUrl: 'https://github.com/yaojl1991/lite-apps/releases',
         downloadUrl: '',
         notes: '- 更名为 **PostBox（轻邮）**，支持中英文一键切换\n- 新增「开机自动启动（静默缩到托盘）」选项\n- 优化 Windows 系统通知图标与名称显示\n- 升级新版更新提示弹窗，支持跳过此版本与直达发布页',
       });

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
-const GITHUB_RELEASES_API: &str = "https://api.github.com/repos/yaojl1991/custom-apps/releases?per_page=15";
+const GITHUB_RELEASES_API: &str = "https://api.github.com/repos/yaojl1991/lite-apps/releases?per_page=15";
 const TAG_PREFIX: &str = "fm-v";
 const ASSET_PREFIX: &str = "file-manager-";
 

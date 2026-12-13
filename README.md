@@ -1,11 +1,11 @@
-# custom-apps
+# lite-apps
 
 **两个轻量、离线优先的 Windows 桌面小工具：秘记 LockNote 与轻邮 PostBox。免安装、单文件、双击即用。**
 
 ![Platform](https://img.shields.io/badge/平台-Windows-blue)
 ![Tauri](https://img.shields.io/badge/构建-Tauri-orange)
 
-👉 **[前往 Releases 下载最新版](https://github.com/yaojl1991/custom-apps/releases)**（首次打开若被 Windows 拦截，点「更多信息 → 仍要运行」）
+👉 **[前往 Releases 下载最新版](https://github.com/yaojl1991/lite-apps/releases)**（首次打开若被 Windows 拦截，点「更多信息 → 仍要运行」）
 
 ---
 
@@ -18,7 +18,7 @@
 - 数据本地 AES-256-GCM 加密，支持口令加密备份与便携模式
 - 中英文切换、深浅模式、自动更新
 
-📖 [使用说明](locknote/README.md) · ⬇️ [下载 LockNote.exe](https://github.com/yaojl1991/custom-apps/releases)
+📖 [使用说明](locknote/README.md) · ⬇️ [下载 LockNote.exe](https://github.com/yaojl1991/lite-apps/releases)
 
 ## 轻邮 PostBox
 
@@ -29,7 +29,7 @@
 - 凭据经 Windows DPAPI 本地加密，自动代理适配
 - 托盘常驻、新邮件通知、中英文切换、自动更新
 
-📖 [使用说明](postbox/README.md) · ⬇️ [下载 PostBox.exe](https://github.com/yaojl1991/custom-apps/releases)
+📖 [使用说明](postbox/README.md) · ⬇️ [下载 PostBox.exe](https://github.com/yaojl1991/lite-apps/releases)
 
 ---
 
