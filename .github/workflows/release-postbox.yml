@@ -1,0 +1,52 @@
+name: Release PostBox
+
+on:
+  push:
+    tags:
+      - "mc-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: postbox/src-tauri
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: postbox/src-tauri
+
+      - name: Build release exe
+        run: cargo build --release --locked
+
+      - name: Stage release asset
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/release/mail-client.exe dist/PostBox.exe
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Upload build artifact (manual test runs)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: PostBox-windows
+          path: postbox/src-tauri/dist/*.exe
+
+      - name: Publish to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/mc-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: postbox/src-tauri/dist/PostBox.exe
+          generate_release_notes: true
