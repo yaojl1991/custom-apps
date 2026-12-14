@@ -20,7 +20,7 @@
 
 ![秘记 LockNote 主界面](locknote/docs/screenshots/main-light.png)
 
-📖 [使用说明](locknote/README.md) · ⬇️ [下载 LockNote.exe](https://github.com/yaojl1991/lite-apps/releases)
+📖 [使用说明](locknote/README.md) · ⬇️ [下载 LockNote.exe](https://github.com/yaojl1991/lite-apps/releases?q=fm-v)
 
 ## 轻邮 PostBox
 
@@ -33,7 +33,7 @@
 
 ![轻邮 PostBox 主界面](postbox/docs/screenshots/main-light.png)
 
-📖 [使用说明](postbox/README.md) · ⬇️ [下载 PostBox.exe](https://github.com/yaojl1991/lite-apps/releases)
+📖 [使用说明](postbox/README.md) · ⬇️ [下载 PostBox.exe](https://github.com/yaojl1991/lite-apps/releases?q=mc-v)
 
 ## 简贴 ClipBox
 
@@ -46,7 +46,7 @@
 
 ![简贴 ClipBox 主界面](clipbox/docs/screenshots/main-light.png)
 
-📖 [使用说明](clipbox/README.md) · ⬇️ [下载 ClipBox.exe / ClipBox-macOS.zip](https://github.com/yaojl1991/lite-apps/releases)
+📖 [使用说明](clipbox/README.md) · ⬇️ [下载 ClipBox.exe / ClipBox-macOS.zip](https://github.com/yaojl1991/lite-apps/releases?q=cb-v)
 
 ---
 

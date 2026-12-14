@@ -2,12 +2,12 @@
 
 **把散落一地的 txt 配置、域名、服务器信息和账号密码，收进一个离线、加密、随身带走的小匣子。**
 
-[![Latest Release](https://img.shields.io/github/v/release/yaojl1991/lite-apps?label=最新版)](https://github.com/yaojl1991/lite-apps/releases/latest)
+[![Latest Release](https://img.shields.io/github/v/release/yaojl1991/lite-apps?filter=fm-v*&label=最新版)](https://github.com/yaojl1991/lite-apps/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/yaojl1991/lite-apps/total?label=下载量)](https://github.com/yaojl1991/lite-apps/releases)
 ![Platform](https://img.shields.io/badge/平台-Windows-blue)
 ![Tauri](https://img.shields.io/badge/构建-Tauri-orange)
 
-👉 **[点此下载最新版 LockNote.exe](https://github.com/yaojl1991/lite-apps/releases/latest)**（免安装，双击运行；首次打开若被 Windows 拦截，点「更多信息 → 仍要运行」）
+👉 **[点此下载最新版 LockNote.exe](https://github.com/yaojl1991/lite-apps/releases?q=fm-v)**（免安装，双击运行；首次打开若被 Windows 拦截，点「更多信息 → 仍要运行」）
 
 ---
 

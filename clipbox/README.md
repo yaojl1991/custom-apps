@@ -6,7 +6,7 @@
 ![Platform](https://img.shields.io/badge/平台-Windows%20%7C%20macOS-blue)
 ![Tauri](https://img.shields.io/badge/构建-Tauri-orange)
 
-👉 **[前往 Releases 下载](https://github.com/yaojl1991/lite-apps/releases)**：Windows 版 `ClipBox.exe` 免安装双击运行（首次被拦截点「更多信息 → 仍要运行」）；macOS 版 `ClipBox-macOS.zip` 解压后把 ClipBox.app 拖到「应用程序」，首次打开请**右键点图标 → 打开**（未签名应用的常规步骤）。
+👉 **[前往 Releases 下载](https://github.com/yaojl1991/lite-apps/releases?q=cb-v)**：Windows 版 `ClipBox.exe` 免安装双击运行（首次被拦截点「更多信息 → 仍要运行」）；macOS 版 `ClipBox-macOS.zip` 解压后把 ClipBox.app 拖到「应用程序」，首次打开请**右键点图标 → 打开**（未签名应用的常规步骤）。
 
 ---
 
