@@ -1,6 +1,10 @@
 use serde::{Deserialize, Serialize};
 
+#[cfg(windows)]
 pub const PREFERRED_ACCEL: &str = "Super+V";
+// macOS 上 Super 是 Cmd，Super+V 就是系统粘贴，绝不能抢；默认与设置页一致用 Alt+C
+#[cfg(not(windows))]
+pub const PREFERRED_ACCEL: &str = "Alt+C";
 pub const FALLBACK_ACCEL: &str = "CommandOrControl+Shift+V";
 
 pub const WINV_TIP: &str = "Win+V 注册失败：Windows 系统已占用（系统剪贴板历史）。已自动改用 Ctrl+Shift+V。想用 Win+V：可在设置里选 Win+V 并确认关闭 Windows 剪贴板历史，再重启应用试试，不保证一定能抢到（Windows 可能仍保留 Win+V）。";
@@ -33,10 +37,21 @@ pub fn display_name(accel: &str) -> String {
     if accel.is_empty() {
         return "未设置".to_string();
     }
-    accel
-        .replace("Super", "Win")
-        .replace("CommandOrControl", "Ctrl")
-        .replace("Command", "Cmd")
+    #[cfg(target_os = "macos")]
+    {
+        // CommandOrControl / Super / Command 在 macOS 上都是 Cmd
+        return accel
+            .replace("CommandOrControl", "Cmd")
+            .replace("Super", "Cmd")
+            .replace("Command", "Cmd");
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        return accel
+            .replace("Super", "Win")
+            .replace("CommandOrControl", "Ctrl")
+            .replace("Command", "Cmd");
+    }
 }
 
 pub fn is_valid_accel(accel: &str) -> bool {
@@ -109,12 +124,13 @@ where
         };
     }
     if want != FALLBACK_ACCEL && try_register(FALLBACK_ACCEL) {
-        let message = if want == PREFERRED_ACCEL {
+        let message = if cfg!(windows) && want == PREFERRED_ACCEL {
             WINV_TIP.to_string()
         } else {
             format!(
-                "“{}”注册失败：已被其他程序占用。已自动改用 Ctrl+Shift+V。",
-                display_name(&want)
+                "“{}”注册失败：已被其他程序占用。已自动改用 {}。",
+                display_name(&want),
+                display_name(FALLBACK_ACCEL)
             )
         };
         return HotkeyState {
@@ -131,8 +147,9 @@ where
         active: None,
         fallback_used: false,
         message: format!(
-            "快捷键注册失败：{} 和 Ctrl+Shift+V 都被占用。请换一个组合键，或点托盘图标打开窗口。",
-            display_name(&want)
+            "快捷键注册失败：{} 和 {} 都被占用。请换一个组合键，或点托盘图标打开窗口。",
+            display_name(&want),
+            display_name(FALLBACK_ACCEL)
         ),
     }
 }

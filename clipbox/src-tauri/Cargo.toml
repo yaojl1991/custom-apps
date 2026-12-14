@@ -1,7 +1,7 @@
 [package]
 name = "clipbox"
 version = "0.0.1"
-description = "简贴：轻量 Windows 剪贴板管理器，监听文本与图片历史，支持 Win+V 全局呼出"
+description = "简贴：轻量剪贴板管理器，监听文本与图片历史，快捷键一键呼出（Windows / macOS）"
 edition = "2021"
 
 [build-dependencies]

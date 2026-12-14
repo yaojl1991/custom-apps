@@ -51,6 +51,9 @@ struct AppState {
 }
 
 fn resolve_user_data_dir(app: &tauri::AppHandle) -> PathBuf {
+    // Windows 沿用 %APPDATA%\ClipboardManager（与旧版数据兼容）；
+    // macOS 走 app_data_dir，即 ~/Library/Application Support/com.clipboard.manager
+    #[cfg(windows)]
     if let Some(appdata) = std::env::var_os("APPDATA") {
         let p = PathBuf::from(appdata).join("ClipboardManager");
         if fs::create_dir_all(&p).is_ok() {
@@ -394,7 +397,7 @@ fn history_copy(state: State<'_, AppState>, id: String) -> Value {
 }
 
 #[cfg(windows)]
-fn send_ctrl_v_after_hide() {
+fn send_paste_after_hide() {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VK_CONTROL,
     };
@@ -429,8 +432,84 @@ fn send_ctrl_v_after_hide() {
     });
 }
 
-#[cfg(not(windows))]
-fn send_ctrl_v_after_hide() {}
+/// macOS 模拟粘贴走 CGEvent 发 Cmd+V，需要「辅助功能」权限；
+/// 没授权时系统会静默丢弃事件，所以先用 AXIsProcessTrusted 检查，
+/// 没权限就只复制、不隐藏窗口，并把原因回给前端提示。
+#[cfg(target_os = "macos")]
+mod mac_paste {
+    use std::ffi::c_void;
+
+    #[link(name = "ApplicationServices", kind = "framework")]
+    extern "C" {
+        fn AXIsProcessTrusted() -> bool;
+    }
+
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGEventCreateKeyboardEvent(
+            source: *const c_void,
+            virtual_key: u16,
+            key_down: bool,
+        ) -> *mut c_void;
+        fn CGEventSetFlags(event: *mut c_void, flags: u64);
+        fn CGEventPost(tap: u32, event: *mut c_void);
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFRelease(cf: *const c_void);
+    }
+
+    const K_CG_HID_EVENT_TAP: u32 = 0;
+    const K_CG_EVENT_FLAG_MASK_COMMAND: u64 = 0x0010_0000;
+    const KEYCODE_V: u16 = 9; // kVK_ANSI_V
+
+    pub fn accessibility_trusted() -> bool {
+        unsafe { AXIsProcessTrusted() }
+    }
+
+    pub fn send_cmd_v() {
+        unsafe {
+            for key_down in [true, false] {
+                let event = CGEventCreateKeyboardEvent(std::ptr::null(), KEYCODE_V, key_down);
+                if event.is_null() {
+                    continue;
+                }
+                CGEventSetFlags(event, K_CG_EVENT_FLAG_MASK_COMMAND);
+                CGEventPost(K_CG_HID_EVENT_TAP, event);
+                CFRelease(event);
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn send_paste_after_hide() {
+    std::thread::spawn(|| {
+        // 等待目标窗口重新获得焦点（mac 切换焦点比 Windows 慢一点）
+        std::thread::sleep(Duration::from_millis(150));
+        mac_paste::send_cmd_v();
+    });
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn send_paste_after_hide() {}
+
+/// 当前平台能不能模拟粘贴（macOS 需辅助功能权限，其余平台默认可以/不支持时为 false）
+fn paste_simulation_available() -> bool {
+    #[cfg(windows)]
+    {
+        return true;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        return mac_paste::accessibility_trusted();
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        return false;
+    }
+}
 
 #[tauri::command]
 fn history_copy_and_paste(
@@ -438,7 +517,7 @@ fn history_copy_and_paste(
     state: State<'_, AppState>,
     id: String,
 ) -> Value {
-    let res = {
+    let mut res = {
         let mut inner = state.inner.lock().unwrap();
         let Some(entry) = inner.entries.iter().find(|x| x.id == id).cloned() else {
             return json!({ "ok": false, "error": "not-found" });
@@ -452,8 +531,21 @@ fn history_copy_and_paste(
         )
     };
     if res.get("ok").and_then(|v| v.as_bool()) == Some(true) {
-        let _ = win.hide();
-        send_ctrl_v_after_hide();
+        if paste_simulation_available() {
+            let _ = win.hide();
+            send_paste_after_hide();
+            if let Some(obj) = res.as_object_mut() {
+                obj.insert("pasteSimulated".to_string(), json!(true));
+            }
+        } else if let Some(obj) = res.as_object_mut() {
+            // 已复制但没能自动粘贴（macOS 未给辅助功能权限）：不隐藏窗口，前端提示用户手动粘贴
+            obj.insert("pasteSimulated".to_string(), json!(false));
+            #[cfg(target_os = "macos")]
+            let msg = "已复制。自动粘贴需要辅助功能权限：系统设置 → 隐私与安全性 → 辅助功能，勾选简贴后再试；现在可手动按 Cmd+V 粘贴。";
+            #[cfg(not(target_os = "macos"))]
+            let msg = "已复制，请手动粘贴。";
+            obj.insert("message".to_string(), json!(msg));
+        }
     }
     res
 }
@@ -1175,8 +1267,17 @@ pub fn run() {
             win_start_dragging,
             app_version,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running 简贴");
+        .build(tauri::generate_context!())
+        .expect("error while building 简贴")
+        .run(|app_handle, event| {
+            // macOS 点 Dock 图标时把隐藏到托盘的窗口叫回来
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                show_main_window(app_handle);
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app_handle, event);
+        });
 }
 
 #[cfg(windows)]
@@ -1267,7 +1368,61 @@ fn spawn_clipboard_listener(app: tauri::AppHandle) {
     });
 }
 
-#[cfg(not(windows))]
+/// macOS 没有剪贴板变化事件，轮询 NSPasteboard 的 changeCount（只读计数、
+/// 不读内容），变化时才走与 Windows 相同的 poll_clipboard_once 入历史逻辑，
+/// 避免每 500ms 把图片整张读出来算哈希。用 objc_msgSend 直调，避免加依赖。
+#[cfg(target_os = "macos")]
+fn pasteboard_change_count() -> Option<i64> {
+    use std::ffi::{c_char, c_void};
+
+    #[link(name = "AppKit", kind = "framework")]
+    #[link(name = "objc")]
+    extern "C" {
+        fn objc_getClass(name: *const c_char) -> *mut c_void;
+        fn sel_registerName(name: *const c_char) -> *mut c_void;
+        fn objc_msgSend(receiver: *mut c_void, selector: *mut c_void, ...) -> *mut c_void;
+    }
+
+    unsafe {
+        let cls = objc_getClass(b"NSPasteboard\0".as_ptr() as *const c_char);
+        if cls.is_null() {
+            return None;
+        }
+        let general_sel = sel_registerName(b"generalPasteboard\0".as_ptr() as *const c_char);
+        let pasteboard = objc_msgSend(cls, general_sel);
+        if pasteboard.is_null() {
+            return None;
+        }
+        let count_sel = sel_registerName(b"changeCount\0".as_ptr() as *const c_char);
+        // changeCount 返回 NSInteger，按指针宽整数读回
+        let count = objc_msgSend(pasteboard, count_sel) as isize;
+        Some(count as i64)
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn spawn_clipboard_listener(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        let mut last_count = pasteboard_change_count();
+        loop {
+            std::thread::sleep(Duration::from_millis(POLL_MS));
+            let count = pasteboard_change_count();
+            match (count, last_count) {
+                (Some(c), Some(prev)) if c == prev => continue,
+                (Some(c), _) => {
+                    last_count = Some(c);
+                    // 等复制方把内容写完再读
+                    std::thread::sleep(Duration::from_millis(25));
+                    poll_clipboard_once(&app);
+                }
+                // 读不到计数时退回无条件轮询，保证不漏监听
+                (None, _) => poll_clipboard_once(&app),
+            }
+        }
+    });
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn spawn_clipboard_listener(app: tauri::AppHandle) {
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_millis(POLL_MS));

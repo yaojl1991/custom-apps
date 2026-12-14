@@ -5,6 +5,7 @@
 'use strict';
 
 const api = window.clipboardManager;
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
 
 const PAGE_SIZE = 60;
 const MAX_IMAGE_CACHE = 120;
@@ -25,6 +26,10 @@ const emptyEl = $('emptyState');
 
 function displayName(accel) {
   if (!accel) return '未设置';
+  if (IS_MAC) {
+    // CommandOrControl / Super / Command 在 macOS 上都是 Cmd
+    return accel.replace(/CommandOrControl/g, 'Cmd').replace(/Super/g, 'Cmd').replace(/Command/g, 'Cmd');
+  }
   return accel.replace(/Super/g, 'Win').replace(/CommandOrControl/g, 'Ctrl').replace(/Command/g, 'Cmd');
 }
 
@@ -45,12 +50,12 @@ function esc(s) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-function showToast(text) {
+function showToast(text, durationMs) {
   const t = $('toast');
   t.textContent = text;
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, 1800);
+  toastTimer = setTimeout(() => { t.hidden = true; }, durationMs || 1800);
 }
 
 const THEME_ICON_SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>';
@@ -479,11 +484,20 @@ async function chooseHotkey(accel) {
   else if (r && r.message) showToast(r.message);
   await refreshSysHistoryStatus();
   renderHotkeySettings();
-  if (r && r.ok && hotkeyState.fallbackUsed) showToast('已自动改用 Ctrl+Shift+V，原因见设置');
+  if (r && r.ok && hotkeyState.fallbackUsed) showToast('已自动改用 ' + displayName('CommandOrControl+Shift+V') + '，原因见设置');
   else if (r && r.ok) showToast('呼出快捷键已改为 ' + displayName(hotkeyState.active || accel));
 }
 
 function initHotkeySettings() {
+  if (IS_MAC) {
+    // macOS 没有 Win+V（Super+V 是系统粘贴 Cmd+V），隐藏该选项；
+    // CommandOrControl+Shift+V 在 Mac 上显示为 Cmd+Shift+V
+    const winv = document.querySelector('input[name="hotkey"][value="Super+V"]');
+    if (winv) winv.closest('label').hidden = true;
+    const cc = document.querySelector('input[name="hotkey"][value="CommandOrControl+Shift+V"]');
+    const ccLabel = cc && cc.closest('label').querySelector('b');
+    if (ccLabel) ccLabel.textContent = 'Cmd+Shift+V';
+  }
   document.querySelectorAll('input[name="hotkey"]').forEach((radio) => {
     radio.addEventListener('change', () => {
       if (radio.value === 'custom') {
@@ -509,11 +523,12 @@ function initHotkeySettings() {
     const key = ev.key.length === 1 ? ev.key.toUpperCase()
       : ({ ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right' })[ev.key] || ev.key;
     const parts = [];
-    if (ev.ctrlKey) parts.push('CommandOrControl');
+    // macOS 上 Ctrl 和 Cmd 是两个键：Ctrl 记为 Control，Cmd 记为 Super
+    if (ev.ctrlKey) parts.push(IS_MAC ? 'Control' : 'CommandOrControl');
     if (ev.altKey) parts.push('Alt');
     if (ev.shiftKey) parts.push('Shift');
     if (ev.metaKey) parts.push('Super');
-    if (!parts.length) { box.textContent = '请至少按住一个组合键（Ctrl / Alt / Shift / Win）再按主键'; return; }
+    if (!parts.length) { box.textContent = IS_MAC ? '请至少按住一个组合键（Cmd / Alt / Shift / Ctrl）再按主键' : '请至少按住一个组合键（Ctrl / Alt / Shift / Win）再按主键'; return; }
     parts.push(key);
     const accel = parts.join('+');
     stopCapture(false);
@@ -598,6 +613,7 @@ async function copyAndPasteById(id) {
   if (api.copyAndPasteEntry) {
     const r = await api.copyAndPasteEntry(id);
     if (!r || !r.ok) showToast('复制失败，请再试一次');
+    else if (r.pasteSimulated === false) showToast(r.message || '已复制，请手动粘贴', 6000);
   } else {
     await copyEntryById(id, true);
   }
