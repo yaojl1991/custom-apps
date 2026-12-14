@@ -9,6 +9,16 @@
 
 ---
 
+## 界面预览
+
+![轻邮主界面（浅色）](docs/screenshots/main-light.png)
+
+![轻邮主界面（深色）](docs/screenshots/main-dark.png)
+
+![轻邮写信](docs/screenshots/compose.png)
+
+---
+
 ## 为什么做这个
 
 同时用着 Gmail、QQ 邮箱、网易 163 / 126 或工作邮箱时，网页端来回切标签很麻烦，传统邮件客户端又太重。

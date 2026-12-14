@@ -11,6 +11,16 @@
 
 ---
 
+## 界面预览
+
+![秘记主界面（浅色）](docs/screenshots/main-light.png)
+
+![秘记主界面（深色）](docs/screenshots/main-dark.png)
+
+![秘记待办事项](docs/screenshots/todos.png)
+
+---
+
 ## 为什么做这个
 
 你是不是也这样：桌面上一堆 `.txt`，一个记服务器、一个记域名、一个记各种账号密码，找的时候满屏翻，换电脑还要一个个拷。

@@ -18,6 +18,8 @@
 - 数据本地 AES-256-GCM 加密，支持口令加密备份与便携模式
 - 中英文切换、深浅模式、自动更新
 
+![秘记 LockNote 主界面](locknote/docs/screenshots/main-light.png)
+
 📖 [使用说明](locknote/README.md) · ⬇️ [下载 LockNote.exe](https://github.com/yaojl1991/lite-apps/releases)
 
 ## 轻邮 PostBox
@@ -28,6 +30,8 @@
 - 全部收件箱 / 星标 / 单账号文件夹三种视图，搜索、附件、本地草稿
 - 凭据经 Windows DPAPI 本地加密，自动代理适配
 - 托盘常驻、新邮件通知、中英文切换、自动更新
+
+![轻邮 PostBox 主界面](postbox/docs/screenshots/main-light.png)
 
 📖 [使用说明](postbox/README.md) · ⬇️ [下载 PostBox.exe](https://github.com/yaojl1991/lite-apps/releases)
 
