@@ -2,7 +2,8 @@ use crate::proxy::ProxyConfig;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+use tauri::Emitter;
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 const GITHUB_RELEASES_API: &str = "https://api.github.com/repos/yaojl1991/lite-apps/releases?per_page=15";
@@ -30,6 +31,15 @@ struct GhRelease {
     html_url: Option<String>,
     #[serde(default)]
     assets: Vec<GhAsset>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProgress {
+    pub downloaded: u64,
+    pub total: u64,
+    pub percent: u8,
+    pub stage: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -143,7 +153,7 @@ pub async fn check_for_update(proxy: Option<&ProxyConfig>) -> Result<UpdateInfo,
     })
 }
 
-pub async fn download_and_apply_update(download_url: &str, proxy: Option<&ProxyConfig>) -> Result<(), String> {
+pub async fn download_and_apply_update(app: &tauri::AppHandle, download_url: &str, proxy: Option<&ProxyConfig>) -> Result<(), String> {
     if download_url.is_empty() {
         return Err("缺少更新包下载地址".into());
     }
@@ -155,7 +165,7 @@ pub async fn download_and_apply_update(download_url: &str, proxy: Option<&ProxyC
     let bat_path: PathBuf = std::env::temp_dir().join("mc_self_update.bat");
 
     let client = build_client(proxy, 120)?;
-    let resp = client
+    let mut resp = client
         .get(download_url)
         .send()
         .await
@@ -163,7 +173,57 @@ pub async fn download_and_apply_update(download_url: &str, proxy: Option<&ProxyC
     if !resp.status().is_success() {
         return Err(format!("下载失败，状态码 {}", resp.status()));
     }
-    let bytes = resp.bytes().await.map_err(|e| format!("读取更新包失败: {e}"))?;
+    let total = resp.content_length().unwrap_or(0);
+    let mut bytes: Vec<u8> = if total > 0 {
+        Vec::with_capacity(total as usize)
+    } else {
+        Vec::new()
+    };
+    let _ = app.emit(
+        "update:progress",
+        UpdateProgress {
+            downloaded: 0,
+            total,
+            percent: 0,
+            stage: "downloading".into(),
+        },
+    );
+    let mut last_emit = Instant::now();
+    while let Some(chunk) = resp
+        .chunk()
+        .await
+        .map_err(|e| format!("读取更新包失败: {e}"))?
+    {
+        bytes.extend_from_slice(&chunk);
+        let downloaded = bytes.len() as u64;
+        if last_emit.elapsed() >= Duration::from_millis(80) || (total > 0 && downloaded >= total) {
+            last_emit = Instant::now();
+            let percent = if total > 0 {
+                ((downloaded * 100) / total).min(100) as u8
+            } else {
+                0
+            };
+            let _ = app.emit(
+                "update:progress",
+                UpdateProgress {
+                    downloaded,
+                    total,
+                    percent,
+                    stage: "downloading".into(),
+                },
+            );
+        }
+    }
+    let downloaded = bytes.len() as u64;
+    let _ = app.emit(
+        "update:progress",
+        UpdateProgress {
+            downloaded,
+            total: if total > 0 { total } else { downloaded },
+            percent: 100,
+            stage: "installing".into(),
+        },
+    );
     if bytes.len() < 100_000 {
         return Err("下载的更新包异常过小，已取消替换".into());
     }

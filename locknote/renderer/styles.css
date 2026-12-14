@@ -320,6 +320,17 @@
   .btn.update-primary:hover{background:#059669;border-color:#059669}
   .btn.update-skip{background:var(--card);border-color:var(--line);color:var(--ink)}
   .btn.update-skip:hover{background:var(--card-hover)}
+  .update-progress-wrap{margin-top:16px;display:flex;flex-direction:column;gap:10px}
+  .update-progress-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13.5px}
+  .update-progress-status{display:inline-flex;align-items:center;gap:8px;color:var(--ink);font-weight:500}
+  .update-spin{
+    width:15px;height:15px;border-radius:50%;border:2px solid rgba(59,130,246,.25);
+    border-top-color:#3b82f6;animation:upd-rot .75s linear infinite;flex:none;
+  }
+  @keyframes upd-rot{to{transform:rotate(360deg)}}
+  .update-progress-nums{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12.5px;color:var(--muted);white-space:nowrap}
+  .update-progress-track{height:6px;width:100%;background:var(--chip);border-radius:999px;overflow:hidden}
+  .update-progress-bar{height:100%;width:0%;background:#10b981;border-radius:999px;transition:width .15s ease}
   .btn.danger-solid{background:var(--danger);border-color:var(--danger);color:#fff}
   .toast{
     position:fixed;left:50%;bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));

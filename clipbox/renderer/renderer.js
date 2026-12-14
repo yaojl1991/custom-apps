@@ -757,10 +757,15 @@ function initSettingsAndKeyboard() {
     const viewerOpen = !$('imageViewerOverlay').hidden;
     const addOpen = !$('libraryPanel').hidden;
     const confirmOpen = !$('confirmOverlay').hidden;
+    const updateOpen = !$('updateOverlay').hidden;
 
     if (ev.key === 'Escape') {
       if (!$('ctxMenu').hidden) {
         closeCtxMenu();
+        return;
+      }
+      if (updateOpen) {
+        $('updateOverlay').hidden = true;
         return;
       }
       if (confirmOpen) {
@@ -782,7 +787,7 @@ function initSettingsAndKeyboard() {
       return;
     }
 
-    if (settingsOpen || viewerOpen || addOpen || confirmOpen) return;
+    if (settingsOpen || viewerOpen || addOpen || confirmOpen || updateOpen) return;
     const active = document.activeElement;
     if (active && active.tagName === 'TEXTAREA') return;
 
@@ -799,6 +804,98 @@ function initSettingsAndKeyboard() {
         ev.preventDefault();
         await copyEntryById(target.id, ev.shiftKey);
       }
+    }
+  });
+}
+
+/* ---------- 自动更新 ---------- */
+let activeUpdateInfo = null;
+
+function formatUpdateNotesHtml(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return '<p style="margin:0">本次更新包含体验优化与问题修复。</p>';
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !/^#{1,4}\s/.test(l));
+  const items = (lines.length ? lines : [text]).map((l) => {
+    const clean = l.replace(/^[-*•]\s+/, '');
+    const fmt = esc(clean)
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    return '<li>' + fmt + '</li>';
+  });
+  return '<ul class="update-notes-list">' + items.join('') + '</ul>';
+}
+
+function setUpdateProgressUI(active, p) {
+  const wrap = $('updateProgressWrap');
+  const footer = $('updateFooter');
+  if (wrap) wrap.hidden = !active;
+  if (footer) footer.hidden = active;
+  if (!active) return;
+  const prog = p || {};
+  const mb = (n) => ((Number(n) || 0) / (1024 * 1024)).toFixed(1) + ' MB';
+  $('updateProgressLabel').textContent = prog.stage === 'installing' ? '正在准备安装…' : '正在下载更新包…';
+  $('updateProgressNums').textContent = prog.total > 0
+    ? mb(prog.downloaded) + ' / ' + mb(prog.total) + ' · ' + (prog.percent || 0) + '%'
+    : mb(prog.downloaded);
+  $('updateProgressBar').style.width = (prog.total > 0 ? (prog.percent || 0) : 15) + '%';
+}
+
+function showUpdateModal(info) {
+  activeUpdateInfo = info;
+  const cur = info.currentVersion || '0.0.1';
+  const dateHtml = info.publishedAt ? '<span class="update-sub-date">' + esc(info.publishedAt) + '</span>' : '';
+  $('updateSub').innerHTML = 'v' + esc(cur) + ' → <span class="update-sub-new">v' + esc(info.latestVersion) + '</span>' + dateHtml;
+  $('updateNotesTitle').textContent = 'v' + info.latestVersion + ' 更新内容';
+  $('updateNotesScroll').innerHTML = formatUpdateNotesHtml(info.notes);
+  setUpdateProgressUI(false);
+  $('updateNowBtn').disabled = false;
+  $('updateNowBtn').textContent = '立即更新';
+  $('updateOverlay').hidden = false;
+}
+
+function initUpdater() {
+  const closeUpd = () => { $('updateOverlay').hidden = true; };
+  $('btnCloseUpdate').addEventListener('click', closeUpd);
+  $('updateSkipBtn').addEventListener('click', closeUpd);
+  $('updateOverlay').addEventListener('click', (ev) => {
+    if (ev.target === $('updateOverlay')) closeUpd();
+  });
+  if (api.onUpdateProgress) {
+    api.onUpdateProgress((p) => {
+      if (!$('updateOverlay').hidden) setUpdateProgressUI(true, p);
+    });
+  }
+  $('updateNowBtn').addEventListener('click', async () => {
+    if (!activeUpdateInfo || !api.installUpdate) return;
+    const btn = $('updateNowBtn');
+    btn.disabled = true;
+    btn.textContent = '正在下载…';
+    setUpdateProgressUI(true, { downloaded: 0, total: 0, percent: 0, stage: 'downloading' });
+    try {
+      await api.installUpdate(activeUpdateInfo.downloadUrl);
+    } catch (err) {
+      setUpdateProgressUI(false);
+      btn.disabled = false;
+      btn.textContent = '立即更新';
+      showToast('更新失败：' + (err && err.message ? err.message : err));
+    }
+  });
+
+  const verBtn = $('appVersionBadge');
+  verBtn.addEventListener('click', async () => {
+    if (!api.checkUpdate) return;
+    const oldText = verBtn.textContent;
+    verBtn.textContent = '检查中…';
+    verBtn.disabled = true;
+    try {
+      const info = await api.checkUpdate();
+      if (info && info.hasUpdate) showUpdateModal(info);
+      else showToast('当前已是最新版本（' + oldText + '）');
+    } catch (err) {
+      showToast('检查更新失败：' + (err && err.message ? err.message : err));
+    } finally {
+      verBtn.textContent = oldText;
+      verBtn.disabled = false;
     }
   });
 }
@@ -821,6 +918,7 @@ async function init() {
   initSettingsAndKeyboard();
   initHotkeySettings();
   initLibrary();
+  initUpdater();
   renderHotkeySettings();
   await refreshSysHistoryStatus();
   render();

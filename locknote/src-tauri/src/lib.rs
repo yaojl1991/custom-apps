@@ -104,7 +104,7 @@ async fn update_check() -> Result<updater::UpdateInfo, String> {
 
 #[tauri::command]
 async fn update_install(app: tauri::AppHandle, download_url: String) -> Result<(), String> {
-    updater::download_and_apply_update(&download_url).await?;
+    updater::download_and_apply_update(&app, &download_url).await?;
     app.exit(0);
     Ok(())
 }

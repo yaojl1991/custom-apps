@@ -1,6 +1,7 @@
 mod history;
 mod hotkey;
 mod store;
+mod updater;
 
 use arboard::{Clipboard, ImageData};
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -362,6 +363,19 @@ fn win_hide(win: tauri::WebviewWindow) {
 #[tauri::command]
 fn app_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
+}
+
+#[tauri::command]
+async fn update_check() -> Result<updater::UpdateInfo, String> {
+    updater::check_for_update().await
+}
+
+#[tauri::command]
+async fn update_install(app: tauri::AppHandle, download_url: String) -> Result<(), String> {
+    updater::download_and_apply_update(&app, &download_url).await?;
+    let _ = app.global_shortcut().unregister_all();
+    app.exit(0);
+    Ok(())
 }
 
 #[tauri::command]
@@ -1266,6 +1280,8 @@ pub fn run() {
             win_hide,
             win_start_dragging,
             app_version,
+            update_check,
+            update_install,
         ])
         .build(tauri::generate_context!())
         .expect("error while building 简贴")

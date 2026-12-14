@@ -1232,7 +1232,7 @@ async fn update_check(state: State<'_, AppState>, app: AppHandle) -> Result<upda
 #[tauri::command]
 async fn update_install(state: State<'_, AppState>, app: AppHandle, download_url: String) -> Result<(), String> {
     let proxy = state.inner.lock().await.proxy_state.proxy.clone();
-    updater::download_and_apply_update(&download_url, proxy.as_ref()).await?;
+    updater::download_and_apply_update(&app, &download_url, proxy.as_ref()).await?;
     app.exit(0);
     Ok(())
 }

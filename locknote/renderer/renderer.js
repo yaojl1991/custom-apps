@@ -2252,6 +2252,20 @@
     });
     return '<ul class="update-notes-list">' + items.join("") + "</ul>";
   }
+  function setUpdateProgressUI(active, progress){
+    var wrap = $("updateProgressWrap");
+    var footer = $("updateFooter");
+    if(wrap) wrap.style.display = active ? "flex" : "none";
+    if(footer) footer.style.display = active ? "none" : "flex";
+    if(!active) return;
+    var p = progress || {};
+    var mb = function(n){ return ((Number(n) || 0) / (1024 * 1024)).toFixed(1) + " MB"; };
+    var label = p.stage === "installing" ? (t("installingUpdate") || "正在准备安装…") : t("downloadingUpdate");
+    if($("updateProgressLabel")) $("updateProgressLabel").textContent = label;
+    var nums = p.total > 0 ? mb(p.downloaded) + " / " + mb(p.total) + " · " + (p.percent || 0) + "%" : mb(p.downloaded);
+    if($("updateProgressNums")) $("updateProgressNums").textContent = nums;
+    if($("updateProgressBar")) $("updateProgressBar").style.width = (p.total > 0 ? (p.percent || 0) : 15) + "%";
+  }
   function showUpdateModal(info){
     if(!$("updateOverlay") || !info) return;
     activeUpdateInfo = info;
@@ -2261,6 +2275,7 @@
     if($("updateSub")) $("updateSub").innerHTML = "v" + esc(cur) + ' → <span class="update-sub-new">v' + esc(info.latestVersion) + "</span>" + dateHtml;
     if($("updateNotesTitle")) $("updateNotesTitle").textContent = t("releaseNotesTitle", { version: info.latestVersion });
     if($("updateNotesScroll")) $("updateNotesScroll").innerHTML = formatUpdateNotesHtml(info.notes);
+    setUpdateProgressUI(false);
     if($("updateNowBtn")){
       $("updateNowBtn").disabled = false;
       $("updateNowBtn").textContent = t("updateNow");
@@ -2276,14 +2291,22 @@
       closeUpdateModal();
     });
   }
+  if(window.fileManager && window.fileManager.onUpdateProgress){
+    window.fileManager.onUpdateProgress(function(p){
+      if($("updateOverlay") && $("updateOverlay").classList.contains("open")){
+        setUpdateProgressUI(true, p);
+      }
+    });
+  }
   if($("updateNowBtn")){
     $("updateNowBtn").addEventListener("click", function(){
       if(!activeUpdateInfo || !window.fileManager || !window.fileManager.installUpdate) return;
       var btn = $("updateNowBtn");
       btn.disabled = true;
       btn.textContent = t("downloadingUpdate");
-      toast(t("downloadingUpdate"));
+      setUpdateProgressUI(true, { downloaded: 0, total: 0, percent: 0, stage: "downloading" });
       window.fileManager.installUpdate(activeUpdateInfo.downloadUrl).catch(function(err){
+        setUpdateProgressUI(false);
         btn.disabled = false;
         btn.textContent = t("updateNow");
         toast(t("updateFailed", { error: err && err.message ? err.message : err }));

@@ -50,14 +50,14 @@ svg{display:block;flex:none}
   width:34px;height:30px;min-height:0;border-radius:8px;display:inline-flex;
   align-items:center;justify-content:center;color:var(--muted);transition:background .12s,color .12s;
 }
-.win-btn.win-ver{width:auto;height:32px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:600;background:var(--card);color:var(--ink);cursor:default}
+.win-btn.win-ver{width:auto;height:32px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:600;background:var(--card);color:var(--ink)}
 .win-btn.win-theme{width:32px;height:32px;border-radius:999px;background:var(--card);color:var(--ink)}
 [data-theme="dark"] .win-btn.win-theme{color:#f59e0b}
 .win-btn.win-theme:hover{background:var(--card-hover)}
 .win-btn.win-theme svg{width:16px;height:16px}
 .win-sep{width:1px;height:18px;background:var(--line);margin:0 4px}
 .win-btn:hover{background:var(--chip);color:var(--ink)}
-.win-btn.win-ver:hover{background:var(--card);color:var(--ink)}
+.win-btn.win-ver:hover{background:var(--card-hover);color:var(--ink)}
 .win-btn.win-close:hover{background:var(--danger);color:#fff}
 
 /* ---------- topbar ---------- */
@@ -247,3 +247,30 @@ svg{display:block;flex:none}
 .image-viewer-body img{
   max-width:100%;max-height:calc(90vh - 110px);object-fit:contain;border-radius:8px;
 }
+
+/* ---------- update modal ---------- */
+.modal.update-modal{width:min(520px,100%)}
+.update-sub{margin-top:4px;font-size:13.5px;color:var(--muted)}
+.update-sub-new{color:#10b981;font-weight:700}
+.update-sub-date{margin-left:10px;color:var(--muted)}
+.update-notes-card{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.update-notes-head{padding:11px 16px;border-bottom:1px solid var(--line);font-size:13.5px;font-weight:700;color:var(--ink)}
+.update-notes-scroll{max-height:220px;overflow-y:auto;padding:14px 16px;font-size:13.5px;line-height:1.7;color:var(--ink)}
+.update-notes-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+.update-notes-list li{position:relative;padding-left:15px;word-break:break-word}
+.update-notes-list li::before{content:"";position:absolute;left:0;top:9px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.update-notes-scroll code{background:var(--chip);padding:1px 6px;border-radius:6px;font-size:12.5px}
+.update-progress-wrap{margin-top:16px;display:flex;flex-direction:column;gap:10px}
+.update-progress-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13.5px}
+.update-progress-status{display:inline-flex;align-items:center;gap:8px;color:var(--ink);font-weight:500}
+.update-spin{
+  width:15px;height:15px;border-radius:50%;border:2px solid rgba(37,99,235,.25);
+  border-top-color:var(--accent);animation:upd-rot .75s linear infinite;flex:none;
+}
+@keyframes upd-rot{to{transform:rotate(360deg)}}
+.update-progress-nums{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12.5px;color:var(--muted);white-space:nowrap}
+.update-progress-track{height:6px;width:100%;background:var(--chip);border-radius:999px;overflow:hidden}
+.update-progress-bar{height:100%;width:0%;background:#10b981;border-radius:999px;transition:width .15s ease}
+.update-footer{margin-top:16px;align-items:center}
+.pill.update-primary{background:#10b981;color:#fff;box-shadow:none}
+.pill.update-primary:hover{background:#059669}

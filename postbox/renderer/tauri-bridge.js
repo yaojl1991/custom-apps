@@ -152,6 +152,27 @@
       updOverlay.classList.add('open');
     };
 
+    const setProgressUI = (active, p) => {
+      const wrap = document.getElementById('updProgressWrap');
+      if (wrap) wrap.style.display = active ? 'flex' : 'none';
+      if (updActions) updActions.style.display = active ? 'none' : 'flex';
+      if (!active) return;
+      const prog = p || {};
+      const mb = (n) => ((Number(n) || 0) / (1024 * 1024)).toFixed(1) + ' MB';
+      const labelEl = document.getElementById('updProgressLabel');
+      const numsEl = document.getElementById('updProgressNums');
+      const barEl = document.getElementById('updProgressBar');
+      if (labelEl) labelEl.textContent = prog.stage === 'installing' ? (t('installingBtn') || '正在准备安装…') : t('downloadingBtn');
+      if (numsEl) numsEl.textContent = prog.total > 0 ? mb(prog.downloaded) + ' / ' + mb(prog.total) + ' · ' + (prog.percent || 0) + '%' : mb(prog.downloaded);
+      if (barEl) barEl.style.width = (prog.total > 0 ? (prog.percent || 0) : 15) + '%';
+    };
+
+    if (window.__TAURI__ && window.__TAURI__.event && window.__TAURI__.event.listen) {
+      window.__TAURI__.event.listen('update:progress', (ev) => {
+        if (updOverlay && updOverlay.classList.contains('open')) setProgressUI(true, ev.payload);
+      }).catch(() => {});
+    }
+
     const showAvailableUpdateModal = (info) => {
       const curVer = (info && info.currentVersion) || '0.0.1';
       const dateStr = info.publishedAt ? '<span class="update-sub-date">' + escHtml(info.publishedAt) + '</span>' : '';
@@ -160,6 +181,13 @@
         '<div class="update-notes-card">' +
           '<div class="update-notes-head"><span>' + escHtml(t('releaseNotesTitle', { version: info.latestVersion })) + '</span></div>' +
           '<div class="update-notes-scroll">' + formatReleaseNotesHtml(info.notes) + '</div>' +
+        '</div>' +
+        '<div class="update-progress-wrap" id="updProgressWrap" style="display:none">' +
+          '<div class="update-progress-row">' +
+            '<span class="update-progress-status"><span class="update-spin" aria-hidden="true"></span><span id="updProgressLabel">' + escHtml(t('downloadingBtn')) + '</span></span>' +
+            '<span class="update-progress-nums" id="updProgressNums">0.0 MB</span>' +
+          '</div>' +
+          '<div class="update-progress-track"><div class="update-progress-bar" id="updProgressBar"></div></div>' +
         '</div>';
       const buttons = [
         {
@@ -168,9 +196,11 @@
           onClick: async (el) => {
             el.textContent = t('downloadingBtn');
             el.disabled = true;
+            setProgressUI(true, { downloaded: 0, total: 0, percent: 0, stage: 'downloading' });
             try {
               await window.mailAPI.installUpdate(info.downloadUrl);
             } catch (e) {
+              setProgressUI(false);
               el.textContent = t('updateNowBtn');
               el.disabled = false;
               const scroll = updBody.querySelector('.update-notes-scroll');

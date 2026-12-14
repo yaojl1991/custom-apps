@@ -95,11 +95,20 @@
       </div>
       <button class="modal-close-x" id="updateCloseBtn" type="button" aria-label="关闭" title="关闭" data-i18n-title="close" data-i18n-aria="close">✕</button>
     </div>
-    <div class="update-notes-card">
+    <div class="update-notes-card" id="updateNotesCard">
       <div class="update-notes-head"><span id="updateNotesTitle"></span></div>
       <div class="update-notes-scroll" id="updateNotesScroll"></div>
     </div>
-    <div class="modal-actions update-footer">
+    <div class="update-progress-wrap" id="updateProgressWrap" style="display:none">
+      <div class="update-progress-row">
+        <span class="update-progress-status"><span class="update-spin" aria-hidden="true"></span><span id="updateProgressLabel">正在下载更新包…</span></span>
+        <span class="update-progress-nums" id="updateProgressNums">0.0 MB</span>
+      </div>
+      <div class="update-progress-track">
+        <div class="update-progress-bar" id="updateProgressBar"></div>
+      </div>
+    </div>
+    <div class="modal-actions update-footer" id="updateFooter">
       <button class="btn update-primary" id="updateNowBtn" type="button" data-i18n="updateNow">立即更新</button>
       <button class="btn update-skip" id="updateSkipBtn" type="button" data-i18n="skipVersionBtn">跳过此版本</button>
     </div>

@@ -28,6 +28,12 @@
     getVersion: () => invoke('app_version'),
     checkUpdate: () => invoke('update_check'),
     installUpdate: (downloadUrl) => invoke('update_install', { downloadUrl }),
+    onUpdateProgress: (cb) => {
+      if (window.__TAURI__ && window.__TAURI__.event && window.__TAURI__.event.listen) {
+        return window.__TAURI__.event.listen('update:progress', (ev) => cb(ev.payload));
+      }
+      return Promise.resolve(() => {});
+    },
     onCloseRequested: (cb) => {
       if (window.__TAURI__ && window.__TAURI__.event && window.__TAURI__.event.listen) {
         return window.__TAURI__.event.listen('close-requested', () => cb());
