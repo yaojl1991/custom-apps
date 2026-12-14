@@ -3,10 +3,10 @@
 **刚复制的东西转头就找不到了？简贴在后台安安静静记下你的剪贴板历史，快捷键一呼就出，点一下复制回去，数据只存本机。**
 
 ![Version](https://img.shields.io/badge/版本-v0.0.1-blue)
-![Platform](https://img.shields.io/badge/平台-Windows-blue)
+![Platform](https://img.shields.io/badge/平台-Windows%20%7C%20macOS-blue)
 ![Tauri](https://img.shields.io/badge/构建-Tauri-orange)
 
-> 📦 **安装包即将发布**：简贴 v0.0.1 源码已入仓，自动打包还在路上。[Releases](https://github.com/yaojl1991/lite-apps/releases) 里目前只有秘记和轻邮的安装包，简贴的 `ClipBox.exe` 发布后会出现在这里。想先尝鲜的可以按文末「开发与构建」自行编译。
+👉 **[前往 Releases 下载](https://github.com/yaojl1991/lite-apps/releases)**：Windows 版 `ClipBox.exe` 免安装双击运行（首次被拦截点「更多信息 → 仍要运行」）；macOS 版 `ClipBox-macOS.zip` 解压后把 ClipBox.app 拖到「应用程序」，首次打开请**右键点图标 → 打开**（未签名应用的常规步骤）。
 
 ---
 
@@ -71,7 +71,7 @@ Windows 自带剪贴板历史默认占用 `Win+V`。在设置里选择 `Win+V` �
 在。点 `×` 只是缩到托盘，后台继续监听；要彻底退出，用托盘图标右键菜单的退出。
 
 **Q：支持 Mac / Linux 吗？**
-目前只有 Windows 版（监听用的是 Windows 原生剪贴板事件）。
+支持 macOS（Intel 与 Apple 芯片通用包）。Mac 上监听走系统剪贴板变化计数，右键「复制并粘贴」需要给简贴开「辅助功能」权限（系统设置 → 隐私与安全性 → 辅助功能），没开权限时只复制不自动粘贴并会提示。Linux 暂无。
 
 ---
 

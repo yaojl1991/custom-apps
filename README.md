@@ -46,12 +46,12 @@
 
 ![简贴 ClipBox 主界面](clipbox/docs/screenshots/main-light.png)
 
-📖 [使用说明](clipbox/README.md) · 📦 安装包即将发布（v0.0.1 源码已入仓，Releases 里暂无 ClipBox.exe）
+📖 [使用说明](clipbox/README.md) · ⬇️ [下载 ClipBox.exe / ClipBox-macOS.zip](https://github.com/yaojl1991/lite-apps/releases)
 
 ---
 
 ## 说明
 
-- 三个应用均为 Windows 便携版单文件 exe，免安装；数据只存本地，不上传第三方服务器。（简贴安装包即将发布）
-- Release 按应用分开打 tag：秘记为 `fm-v*`，轻邮为 `mc-v*`，下载时认准对应应用的最新版。
+- 三个应用均为便携版，免安装；秘记与简贴另有 macOS 通用包。数据只存本地，不上传第三方服务器。
+- Release 按应用分开打 tag：秘记为 `fm-v*`，轻邮为 `mc-v*`，简贴为 `cb-v*`，下载时认准对应应用的最新版。
 - 秘记与轻邮支持应用内一键检查更新，装好后不用再回来手动下载。
