@@ -6,5 +6,5 @@ node_modules/
 **/*.log
 *.tmp
 **/gmail-oauth-credentials.txt
-clipboard-manager-exe/
+muse-windows-app/
 **/AGENTS.md

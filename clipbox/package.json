@@ -1,0 +1,45 @@
+{
+  "name": "clipbox",
+  "version": "0.0.1",
+  "description": "简贴：监听系统剪贴板，保存最多 1000 条文本/图片历史，Win+V 呼出",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/smoke.js",
+    "build": "electron-builder --win --x64",
+    "build:portable": "electron-builder --win --x64 --config.win.target=portable"
+  },
+  "devDependencies": {
+    "electron": "^37.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.clipboard.manager",
+    "productName": "简贴",
+    "copyright": "个人自用剪贴板管理器，请勿分发本地剪贴板数据",
+    "compression": "maximum",
+    "afterPack": "scripts/after-pack.js",
+    "files": [
+      "main.js",
+      "preload.js",
+      "history.js",
+      "hotkey.js",
+      "library.js",
+      "store.js",
+      "renderer/**/*",
+      "package.json",
+      "build/icon.png",
+      "build/icon.ico"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "clipboard-manager-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "clipboard-manager-${version}.${ext}"
+    }
+  }
+}

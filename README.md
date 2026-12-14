@@ -1,6 +1,6 @@
 # lite-apps
 
-**两个轻量、离线优先的 Windows 桌面小工具：秘记 LockNote 与轻邮 PostBox。免安装、单文件、双击即用。**
+**三个轻量、离线优先的 Windows 桌面小工具：秘记 LockNote、轻邮 PostBox 与简贴 ClipBox。免安装、单文件、双击即用。**
 
 ![Platform](https://img.shields.io/badge/平台-Windows-blue)
 ![Tauri](https://img.shields.io/badge/构建-Tauri-orange)
@@ -35,10 +35,21 @@
 
 📖 [使用说明](postbox/README.md) · ⬇️ [下载 PostBox.exe](https://github.com/yaojl1991/lite-apps/releases)
 
+## 简贴 ClipBox
+
+**轻量、离线优先的 Windows 剪贴板管理器：自动记录文本与图片历史，快捷键一键呼出，数据只存本机。**
+
+- Windows 原生事件监听，自动去重记录文本与图片（支持大图预览）
+- 默认 `Alt+C` 全局呼出，支持 `Alt+V`、`Ctrl+Shift+V`、`Win+V` 与自定义快捷键
+- 左键点击即复制，右键支持「复制并粘贴」「查看图片」「删除」
+- 支持弹窗手动添加文字/图片、深浅模式、托盘常驻与 100~1000 条历史上限
+
+📖 [使用说明](clipbox/README.md) · ⬇️ [下载 ClipBox.exe](https://github.com/yaojl1991/lite-apps/releases)
+
 ---
 
 ## 说明
 
-- 两个应用均为 Windows 便携版单文件 exe，免安装；数据只存本地，不上传第三方服务器。
+- 三个应用均为 Windows 便携版单文件 exe，免安装；数据只存本地，不上传第三方服务器。
 - Release 按应用分开打 tag：秘记为 `fm-v*`，轻邮为 `mc-v*`，下载时认准对应应用的最新版。
 - 应用内支持一键检查更新，装好后不用再回来手动下载。

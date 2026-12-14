@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>简贴</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<h1 class="sr-only">简贴</h1>
+<div class="app">
+  <div class="win-titlebar" id="winTitlebar" hidden>
+    <div class="win-title-left" id="winDragArea">
+      <img class="win-app-icon" src="app-icon.png" alt="" />
+      <span class="win-title-text">简贴</span>
+    </div>
+    <div class="win-center-tools">
+      <button id="btnToggleAdd" class="pill primary" type="button" title="手动添加常用文字或图片">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <span>添加</span>
+      </button>
+      <button id="btnClear" class="pill danger" type="button" title="清空未固定的历史">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+        <span>清空</span>
+      </button>
+      <button id="btnSettings" class="pill" type="button" title="设置">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.4 1.13H21a2 2 0 0 1 0 4h-.09c-.66.11-1.18.55-1.51 1.13z"/></svg>
+        <span>设置</span>
+      </button>
+      <span id="countLabel" class="count-label"></span>
+      <div class="win-drag-spacer" aria-hidden="true"></div>
+    </div>
+    <div class="win-controls">
+      <span class="win-btn win-ver" id="appVersionBadge" title="当前版本">v0.0.1</span>
+      <button class="win-btn win-theme" id="btnTheme" type="button" title="切换深浅模式" aria-label="切换深浅模式"></button>
+      <span class="win-sep" aria-hidden="true"></span>
+      <button class="win-btn" id="winMin" type="button" title="最小化" aria-label="最小化">
+        <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+      </button>
+      <button class="win-btn" id="winMax" type="button" title="最大化 / 还原" aria-label="最大化">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.2" stroke="currentColor" stroke-width="1.2"/></svg>
+      </button>
+      <button class="win-btn win-close" id="winClose" type="button" title="缩小到托盘" aria-label="关闭">
+        <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <main class="panel main-panel">
+    <div id="emptyState" class="empty" hidden>
+      <div class="empty-icon">📋</div>
+      <p>还没有剪贴板历史</p>
+      <p class="hint">复制点文字或图片，这里就会出现。窗口可以缩到托盘里，后台继续记录。</p>
+    </div>
+    <div id="list" class="list"></div>
+  </main>
+</div>
+
+<div id="libraryPanel" class="overlay" hidden>
+  <div id="libAddBox" class="modal add-modal" role="dialog" aria-modal="true" aria-labelledby="addModalTitle">
+    <div class="modal-head">
+      <h3 id="addModalTitle">添加内容</h3>
+      <button id="btnCloseAdd" class="modal-close-x" type="button" title="关闭" aria-label="关闭">✕</button>
+    </div>
+    <div class="lib-input-box">
+      <textarea id="libText" rows="4" placeholder="输入文字，或直接 Ctrl+V 粘贴 / 拖入图片…（Enter 添加，Shift+Enter 换行）"></textarea>
+      <div id="libImgPreview" class="lib-img-preview" hidden>
+        <img id="libImgThumb" alt="待添加图片">
+        <span id="libImgMeta" class="hint"></span>
+        <button id="btnLibClearImg" class="mini-btn danger" type="button" title="移除图片">✕</button>
+      </div>
+      <div class="lib-input-bar">
+        <span class="hint lib-inline-hint">支持文字与图片，粘贴图片后立即加入历史</span>
+        <div class="lib-add-btns">
+          <button id="btnLibAddImageFile" class="pill small" type="button" title="从文件选择图片">选择图片</button>
+          <button id="btnLibAddText" class="pill primary small" type="button">＋ 添加</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="settingsPanel" class="overlay" hidden>
+  <div class="modal settings" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <div class="modal-head">
+      <h3 id="settingsModalTitle">设置</h3>
+      <button id="btnCloseSettings" class="modal-close-x" type="button" title="关闭" aria-label="关闭">✕</button>
+    </div>
+    <div class="settings-grid">
+      <section class="settings-block">
+        <h2>呼出快捷键</h2>
+        <p class="hint">按快捷键显示或隐藏窗口，选完立即生效。</p>
+        <div class="hotkey-list">
+          <label class="radio-row"><input type="radio" name="hotkey" value="Alt+C"> <span><b>Alt+C</b><span class="sub-hint">（默认，单手顺手）</span></span></label>
+          <label class="radio-row"><input type="radio" name="hotkey" value="Alt+V"> <span><b>Alt+V</b><span class="sub-hint">（不与系统冲突）</span></span></label>
+          <label class="radio-row"><input type="radio" name="hotkey" value="CommandOrControl+Shift+V"> <span><b>Ctrl+Shift+V</b></span></label>
+          <label class="radio-row"><input type="radio" name="hotkey" value="Super+V"> <span><b>Win+V</b><span class="sub-hint">（需关闭系统剪贴板历史）</span></span></label>
+          <div class="radio-row custom-row">
+            <label class="radio-label"><input type="radio" name="hotkey" value="custom"> <span><b>自定义</b></span></label>
+            <span id="customBox" class="capture-box" tabindex="0" title="点这里，然后按组合键">点这里录制组合键</span>
+          </div>
+        </div>
+        <div id="hotkeyStatus" class="hotkey-status"></div>
+        <div id="sysHistoryRow" class="sys-history" hidden>
+          <span>已关闭 Windows 自带剪贴板历史</span>
+          <button id="btnRestoreSysHistory" class="pill small" type="button">恢复系统历史</button>
+        </div>
+      </section>
+      <section class="settings-block">
+        <h2>历史与存储</h2>
+        <label class="field-row">
+          <span>最多保留</span>
+          <select id="maxEntries">
+            <option value="100">100 条</option>
+            <option value="300">300 条</option>
+            <option value="500">500 条</option>
+            <option value="1000">1000 条</option>
+          </select>
+        </label>
+        <div class="settings-notes">
+          <p class="hint">超出上限时自动清理最旧记录；通过「添加」加入的条目会永久保留。</p>
+          <p class="hint">单张图片超过 4MB 不收录；数据仅保存在本机，不上传任何服务器。</p>
+          <p class="hint">键盘操作：<code>↑/↓</code> 选择 · <code>Enter</code> 复制 · <code>Shift+Enter</code> 复制并隐藏</p>
+          <div class="storage-box">
+            <span class="storage-label">存储位置</span>
+            <code id="storagePath"></code>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div id="ctxMenu" class="ctx-menu" role="menu" aria-label="条目操作" hidden>
+  <button type="button" id="ctxCopyPaste" role="menuitem">复制并粘贴</button>
+  <button type="button" id="ctxViewImage" role="menuitem" hidden>查看图片</button>
+  <button type="button" id="ctxCopy" role="menuitem">复制</button>
+  <button type="button" id="ctxDelete" class="danger" role="menuitem">删除</button>
+</div>
+
+<div id="imageViewerOverlay" class="overlay" hidden>
+  <div class="modal image-viewer" role="dialog" aria-modal="true" aria-label="查看图片">
+    <div class="modal-head">
+      <span id="imageViewerMeta" class="image-viewer-meta">图片预览</span>
+      <div class="image-viewer-actions">
+        <button id="btnViewerCopyPaste" class="pill primary small" type="button">复制并粘贴</button>
+        <button id="btnViewerCopy" class="pill small" type="button">复制</button>
+        <button id="btnCloseImageViewer" class="modal-close-x" type="button" title="关闭" aria-label="关闭">✕</button>
+      </div>
+    </div>
+    <div class="image-viewer-body">
+      <img id="imageViewerImg" alt="图片预览" />
+    </div>
+  </div>
+</div>
+
+<div id="confirmOverlay" class="overlay" hidden>
+  <div class="modal confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-head">
+      <h3 id="confirmTitle">清空历史</h3>
+      <button id="btnCloseConfirm" class="modal-close-x" type="button" title="关闭" aria-label="关闭">✕</button>
+    </div>
+    <p id="confirmDesc" class="confirm-desc">确定要清空全部剪贴板历史吗？</p>
+    <div class="modal-actions">
+      <button id="confirmCancel" class="pill" type="button">取消</button>
+      <button id="confirmKeepPinned" class="pill" type="button" hidden>仅清普通记录</button>
+      <button id="confirmOk" class="pill danger-solid" type="button">全部清空</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="tauri-bridge.js"></script>
+<script src="renderer.js"></script>
+</body>
+</html>
