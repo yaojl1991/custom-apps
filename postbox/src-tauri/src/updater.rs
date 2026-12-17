@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use tauri::Emitter;
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
-const GITHUB_RELEASES_API: &str = "https://api.github.com/repos/yaojl1991/lite-apps/releases?per_page=15";
+const GITHUB_RELEASES_API: &str = "https://api.github.com/repos/yaojl1991/lite-apps/releases?per_page=100";
 const TAG_PREFIX: &str = "mc-v";
 const ASSET_PREFIX: &str = "mail-client-";
 
@@ -81,6 +81,7 @@ pub async fn check_for_update(proxy: Option<&ProxyConfig>) -> Result<UpdateInfo,
     let resp = client
         .get(GITHUB_RELEASES_API)
         .header("Accept", "application/vnd.github+json")
+        .header("Cache-Control", "no-cache")
         .send()
         .await
         .map_err(|e| format!("检查更新失败（请确认网络可访问 GitHub）: {e}"))?;

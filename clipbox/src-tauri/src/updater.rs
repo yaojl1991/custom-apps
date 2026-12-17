@@ -6,7 +6,7 @@ use tauri::Emitter;
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 const GITHUB_RELEASES_API: &str =
-    "https://api.github.com/repos/yaojl1991/lite-apps/releases?per_page=15";
+    "https://api.github.com/repos/yaojl1991/lite-apps/releases?per_page=100";
 const TAG_PREFIX: &str = "cb-v";
 
 #[derive(Debug, Clone, Deserialize)]
@@ -74,6 +74,7 @@ pub async fn check_for_update() -> Result<UpdateInfo, String> {
     let resp = client
         .get(GITHUB_RELEASES_API)
         .header("Accept", "application/vnd.github+json")
+        .header("Cache-Control", "no-cache")
         .send()
         .await
         .map_err(|e| format!("检查更新失败（请确认可访问 GitHub）: {e}"))?;

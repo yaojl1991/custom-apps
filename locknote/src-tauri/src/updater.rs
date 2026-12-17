@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use tauri::Emitter;
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
-const GITHUB_RELEASES_API: &str = "https://api.github.com/repos/yaojl1991/lite-apps/releases?per_page=15";
+const GITHUB_RELEASES_API: &str = "https://api.github.com/repos/yaojl1991/lite-apps/releases?per_page=100";
 const TAG_PREFIX: &str = "fm-v";
 #[cfg(windows)]
 const ASSET_PREFIX: &str = "file-manager-";
@@ -75,6 +75,7 @@ pub async fn check_for_update() -> Result<UpdateInfo, String> {
     let resp = client
         .get(GITHUB_RELEASES_API)
         .header("Accept", "application/vnd.github+json")
+        .header("Cache-Control", "no-cache")
         .send()
         .await
         .map_err(|e| format!("检查更新失败 / Failed to check for updates (make sure GitHub is reachable): {e}"))?;
