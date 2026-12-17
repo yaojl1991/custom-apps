@@ -320,7 +320,7 @@
   .update-notes-list li{position:relative;padding-left:16px;word-break:break-word}
   .update-notes-list li::before{content:"";position:absolute;left:0;top:9px;width:6px;height:6px;border-radius:50%;background:#3b82f6}
   .update-notes-scroll code{background:var(--chip);padding:1px 6px;border-radius:6px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12.5px}
-  .update-footer{align-items:center;flex-wrap:nowrap}
+  .update-footer{margin-top:18px;align-items:center;flex-wrap:nowrap}
   .btn.update-primary,.btn.update-skip{flex:1;min-width:0;justify-content:center}
   .btn.update-primary{background:#10b981;border-color:#10b981;color:#fff;font-weight:700}
   .btn.update-primary:hover{background:#059669;border-color:#059669}
