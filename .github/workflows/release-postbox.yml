@@ -18,6 +18,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install Rust (stable)
         uses: dtolnay/rust-toolchain@stable
@@ -44,9 +46,22 @@ jobs:
           name: PostBox-windows
           path: postbox/src-tauri/dist/*.exe
 
+      - name: Generate release notes
+        if: startsWith(github.ref, 'refs/tags/mc-v')
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $notes = (git tag -l --format='%(contents)' $tag | Out-String).Trim()
+          if (-not $notes) {
+            $prev = (git tag --sort=-creatordate --list 'mc-v*' | Where-Object { $_ -ne $tag } | Select-Object -First 1)
+            if ($prev) { $notes = (git log "$prev..$tag" --pretty=format:"- %s" | Out-String).Trim() }
+            else { $notes = (git log -n 1 --pretty=format:"- %s" $tag | Out-String).Trim() }
+          }
+          Set-Content -Path "$env:RUNNER_TEMP/release-notes.md" -Value $notes -Encoding utf8
+
       - name: Publish to GitHub Release
         if: startsWith(github.ref, 'refs/tags/mc-v')
         uses: softprops/action-gh-release@v2
         with:
           files: postbox/src-tauri/dist/PostBox.exe
-          generate_release_notes: true
+          body_path: ${{ runner.temp }}/release-notes.md
