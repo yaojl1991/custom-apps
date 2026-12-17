@@ -355,7 +355,7 @@
     $("btnNewFolder").innerHTML = I.folderPlus + "<span>" + t("newFolder") + "</span>";
     $("btnImport").innerHTML = I.upload + "<span>" + t("import") + "</span>";
     $("btnExportBackup").innerHTML = I.download + "<span>" + t("export") + "</span>";
-    if($("btnOpenDataDir")) $("btnOpenDataDir").innerHTML = I.folder + "<span>" + t("dataDir") + "</span>";
+    if($("btnOpenDataDir")) $("btnOpenDataDir").innerHTML = I.folder + "<span>" + t("openDataDir") + "</span>";
   }
   applyTopbarLabels();
 

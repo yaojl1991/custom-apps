@@ -16,6 +16,20 @@
       <img class="win-app-icon" src="app-icon.png" alt="" />
       <span class="win-title-text">LockNote</span>
     </div>
+    <div class="win-toolbar">
+      <div class="actions">
+        <button class="pill primary" id="btnNewEntry" type="button"></button>
+        <button class="pill" id="btnNewFolder" type="button"></button>
+        <button class="pill" id="btnImport" type="button"></button>
+        <button class="pill" id="btnExportBackup" type="button"></button>
+        <input type="file" id="fileInput" accept=".txt,.md,.ini,.conf,.cfg,.json,text/plain" style="display:none" tabindex="-1" aria-hidden="true" />
+      </div>
+      <button class="pill lock-pill" id="btnPrivacySettings" type="button" title="设置"></button>
+      <label class="search">
+        <span id="searchIcon"></span>
+        <input id="searchInput" type="search" placeholder="搜索文件名或内容" aria-label="搜索文件" data-i18n-placeholder="searchPlaceholder" data-i18n-aria="searchAria" />
+      </label>
+    </div>
     <div class="win-controls">
       <button class="win-btn win-ver" id="btnCheckUpdate" type="button" title="检查新版本" data-i18n-title="checkUpdate">v0.0.1</button>
       <div class="lang-wrap" id="langWrap">
@@ -38,23 +52,6 @@
       </button>
     </div>
   </div>
-  <header class="topbar">
-    <div class="actions">
-      <button class="pill primary" id="btnNewEntry" type="button"></button>
-      <button class="pill" id="btnNewFolder" type="button"></button>
-      <button class="pill" id="btnImport" type="button"></button>
-      <button class="pill" id="btnExportBackup" type="button"></button>
-      <button class="pill" id="btnOpenDataDir" type="button" title="打开数据目录" data-i18n-title="openDataDir"></button>
-      <input type="file" id="fileInput" accept=".txt,.md,.ini,.conf,.cfg,.json,text/plain" style="display:none" tabindex="-1" aria-hidden="true" />
-    </div>
-    <label class="search">
-      <span id="searchIcon"></span>
-      <input id="searchInput" type="search" placeholder="搜索文件名或内容" aria-label="搜索文件" data-i18n-placeholder="searchPlaceholder" data-i18n-aria="searchAria" />
-    </label>
-    <div class="top-right">
-      <button class="pill lock-pill" id="btnPrivacySettings" type="button" title="设置"></button>
-    </div>
-  </header>
 
   <div class="main">
     <nav class="panel side" id="folderPanel" aria-label="目录" data-i18n-aria="folderPanelAria"></nav>
@@ -209,6 +206,10 @@
         <input type="checkbox" id="autoStartToggle" />
         <span data-i18n="autoStartOption">开机自动启动（启动后静默缩到托盘）</span>
       </label>
+      <div class="privacy-row">
+        <span data-i18n="localDataDir">本地数据目录</span>
+        <button class="btn small" id="btnOpenDataDir" type="button" data-i18n="openDataDir">打开数据目录</button>
+      </div>
     </div>
   </div>
 </div>

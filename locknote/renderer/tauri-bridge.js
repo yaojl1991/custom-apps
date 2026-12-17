@@ -47,12 +47,15 @@
   };
 
   document.addEventListener('DOMContentLoaded', () => {
-    const drag = document.getElementById('winDragArea');
+    const drag = document.getElementById('winTitlebar') || document.getElementById('winDragArea');
     if (drag) {
+      const isInteractive = (el) => Boolean(el && el.closest('button, input, select, a, label, .search, .lang-wrap'));
       drag.addEventListener('mousedown', (e) => {
-        if (e.button === 0 && e.detail === 1) invoke('win_start_dragging').catch(() => {});
+        if (e.button === 0 && e.detail === 1 && !isInteractive(e.target)) invoke('win_start_dragging').catch(() => {});
       });
-      drag.addEventListener('dblclick', () => invoke('win_toggle_maximize').catch(() => {}));
+      drag.addEventListener('dblclick', (e) => {
+        if (!isInteractive(e.target)) invoke('win_toggle_maximize').catch(() => {});
+      });
     }
     const minBtn = document.getElementById('winMin');
     const maxBtn = document.getElementById('winMax');
