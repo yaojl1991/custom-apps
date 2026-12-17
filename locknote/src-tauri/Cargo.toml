@@ -1,6 +1,6 @@
 [package]
 name = "file-manager"
-version = "0.0.7"
+version = "0.0.8"
 description = "秘记：左目录树、右整文件内容，本地 txt 配置/域名/账号密码统一管理"
 edition = "2021"
 
@@ -25,6 +25,8 @@ windows-sys = { version = "0.59", features = [
   "Win32_Security_Cryptography",
   "Win32_System_Memory",
   "Win32_Globalization",
+  "Win32_System_Registry",
+  "Win32_Security",
 ] }
 
 [profile.release]

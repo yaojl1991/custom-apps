@@ -350,6 +350,111 @@ fn win_toggle_maximize(win: tauri::WebviewWindow) {
     }
 }
 
+#[cfg(windows)]
+fn to_wide_z(s: &str) -> Vec<u16> {
+    use std::os::windows::ffi::OsStrExt;
+    std::ffi::OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
+}
+
+#[cfg(windows)]
+fn autostart_is_enabled() -> bool {
+    use std::ptr;
+    use windows_sys::Win32::System::Registry::{
+        RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER, KEY_READ,
+    };
+    let subkey = to_wide_z(r"Software\Microsoft\Windows\CurrentVersion\Run");
+    let val_name = to_wide_z("ClipBox");
+    let mut hkey: HKEY = ptr::null_mut();
+    let st = unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, subkey.as_ptr(), 0, KEY_READ, &mut hkey) };
+    if st != 0 || hkey.is_null() {
+        return false;
+    }
+    let mut size: u32 = 0;
+    let st = unsafe {
+        RegQueryValueExW(
+            hkey,
+            val_name.as_ptr(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+            &mut size,
+        )
+    };
+    unsafe { RegCloseKey(hkey) };
+    st == 0 && size > 2
+}
+
+#[cfg(not(windows))]
+fn autostart_is_enabled() -> bool {
+    false
+}
+
+#[cfg(windows)]
+fn autostart_set_enabled(enable: bool) -> Result<(), String> {
+    use std::ptr;
+    use windows_sys::Win32::System::Registry::{
+        RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegSetValueExW, HKEY, HKEY_CURRENT_USER,
+        KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ,
+    };
+    let subkey = to_wide_z(r"Software\Microsoft\Windows\CurrentVersion\Run");
+    let val_name = to_wide_z("ClipBox");
+    let mut hkey: HKEY = ptr::null_mut();
+    let st = unsafe {
+        RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            subkey.as_ptr(),
+            0,
+            ptr::null(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_SET_VALUE,
+            ptr::null(),
+            &mut hkey,
+            ptr::null_mut(),
+        )
+    };
+    if st != 0 || hkey.is_null() {
+        return Err(format!("无法打开启动项注册表（错误码 {st}）"));
+    }
+    let res = if enable {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let cmd = format!("\"{}\" --autostart", exe.display());
+        let wide = to_wide_z(&cmd);
+        let bytes_len = (wide.len() * 2) as u32;
+        let st = unsafe {
+            RegSetValueExW(
+                hkey,
+                val_name.as_ptr(),
+                0,
+                REG_SZ,
+                wide.as_ptr() as *const u8,
+                bytes_len,
+            )
+        };
+        if st == 0 { Ok(()) } else { Err(format!("写入启动项失败（错误码 {st}）")) }
+    } else {
+        let st = unsafe { RegDeleteValueW(hkey, val_name.as_ptr()) };
+        if st == 0 || st == 2 { Ok(()) } else { Err(format!("移除启动项失败（错误码 {st}）")) }
+    };
+    unsafe { RegCloseKey(hkey) };
+    res
+}
+
+#[cfg(not(windows))]
+fn autostart_set_enabled(_enable: bool) -> Result<(), String> {
+    Err("仅支持 Windows 开机启动".to_string())
+}
+
+#[tauri::command]
+fn autostart_get() -> bool {
+    autostart_is_enabled()
+}
+
+#[tauri::command]
+fn autostart_set(enable: bool) -> Result<bool, String> {
+    autostart_set_enabled(enable)?;
+    Ok(autostart_is_enabled())
+}
+
 #[tauri::command]
 fn win_close(win: tauri::WebviewWindow) {
     let _ = win.close();
@@ -1241,6 +1346,13 @@ pub fn run() {
 
             spawn_clipboard_listener(handle);
 
+            // 开机自启（带 --autostart 参数）时静默缩到托盘，后台照常监听剪贴板
+            if std::env::args().any(|a| a == "--autostart") {
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.hide();
+                }
+            }
+
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -1279,6 +1391,8 @@ pub fn run() {
             win_close,
             win_hide,
             win_start_dragging,
+            autostart_get,
+            autostart_set,
             app_version,
             update_check,
             update_install,

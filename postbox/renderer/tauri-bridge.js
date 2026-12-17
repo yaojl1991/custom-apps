@@ -36,6 +36,7 @@
     // 邮件
     listMail: (accountId, folder) => invoke('mail_list', { accountId, folder }),
     unifiedInbox: () => invoke('mail_unified_inbox'),
+    unifiedSent: (refresh = false) => invoke('mail_unified_sent', { refresh }),
     getMail: (accountId, uid, folder) => invoke('mail_get', { accountId, uid, folder }),
     markMail: (accountId, uid, seen, folder) => invoke('mail_mark', { accountId, uid, seen, folder }),
     flagMail: (accountId, uid, flagged, folder) => invoke('mail_flag', { accountId, uid, flagged, folder }),
@@ -44,6 +45,7 @@
     listFolders: (accountId) => invoke('mail_folders', { accountId }),
     sendMail: (accountId, mail) => invoke('mail_send', { accountId, mail }),
     saveAttachment: (filename, base64) => invoke('mail_save_attachment', { filename, base64 }),
+    pickAttachments: () => invoke('mail_pick_attachments'),
     openExternal: (url) => invoke('mail_open_external', { url }),
     onMailUpdated: (cb) => listen('mail-updated', cb),
     onNewMailNotify: (cb) => listen('new-mail-notify', cb),
@@ -54,6 +56,7 @@
     deleteDraft: (id) => invoke('drafts_delete', { id }),
     // 数据目录 & 开机启动 & 自动更新
     openDataDir: () => invoke('open_data_dir'),
+    showWindow: () => invoke('win_show'),
     getAutoStart: () => invoke('autostart_get'),
     setAutoStart: (enable) => invoke('autostart_set', { enable }),
     getVersion: () => invoke('app_version'),

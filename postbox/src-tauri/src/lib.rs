@@ -338,25 +338,62 @@ fn ensure_toast_aumid(data_dir: &std::path::Path, en: bool) {
     set_sz("DisplayName", if en { "PostBox" } else { "轻邮" });
     set_sz("IconUri", &icon_path.to_string_lossy());
     unsafe { RegCloseKey(hkey) };
+
+    // 注册 postbox:// 协议，使点击 Windows 右下角通知横幅时能唤醒主窗口并定位到对应邮件
+    if let Ok(exe_path) = std::env::current_exe() {
+        let reg_set_default = |sub: &str, name: Option<&str>, val: &str| {
+            let wsub = to_wide_z(sub);
+            let mut hk: HKEY = ptr::null_mut();
+            let r = unsafe {
+                RegCreateKeyExW(
+                    HKEY_CURRENT_USER,
+                    wsub.as_ptr(),
+                    0,
+                    ptr::null(),
+                    REG_OPTION_NON_VOLATILE,
+                    KEY_SET_VALUE,
+                    ptr::null(),
+                    &mut hk,
+                    ptr::null_mut(),
+                )
+            };
+            if r == 0 && !hk.is_null() {
+                let wval = to_wide_z(val);
+                let wname = name.map(to_wide_z);
+                let nptr = wname.as_ref().map(|w| w.as_ptr()).unwrap_or(ptr::null());
+                unsafe {
+                    RegSetValueExW(hk, nptr, 0, REG_SZ, wval.as_ptr() as *const u8, (wval.len() * 2) as u32);
+                    RegCloseKey(hk);
+                }
+            }
+        };
+        reg_set_default(r"Software\Classes\postbox", None, "URL:PostBox Protocol");
+        reg_set_default(r"Software\Classes\postbox", Some("URL Protocol"), "");
+        let cmd = format!("\"{}\" \"%1\"", exe_path.to_string_lossy());
+        reg_set_default(r"Software\Classes\postbox\shell\open\command", None, &cmd);
+    }
 }
 
 #[cfg(not(windows))]
 fn ensure_toast_aumid(_data_dir: &std::path::Path, _en: bool) {}
 
 #[cfg(windows)]
-fn show_windows_toast(title: &str, body: &str) {
+fn show_windows_toast(title: &str, body: &str, account_id: &str, uid: u32) {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x08000000;
     let t = title.replace('\'', "''").replace(['\r', '\n'], " ");
     let b = body.replace('\'', "''").replace(['\r', '\n'], " ");
-    // 使用 WinRT ToastNotificationManager 在 Windows 右下角弹出原生通知横幅（静默隐藏进程窗口）
+    let acct_enc: String = url::form_urlencoded::byte_serialize(account_id.as_bytes()).collect();
+    let launch_url = format!("postbox://open?account={acct_enc}&uid={uid}");
+    // 使用 WinRT ToastNotificationManager 在 Windows 右下角弹出原生通知横幅，并通过 postbox:// 协议支持点击唤醒窗口
     let ps = format!(
         "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; \
          [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null; \
          $xml = New-Object Windows.Data.Xml.Dom.XmlDocument; \
          $escT = [System.Security.SecurityElement]::Escape('{t}'); \
          $escB = [System.Security.SecurityElement]::Escape('{b}'); \
-         $xml.LoadXml(\"<toast><visual><binding template='ToastGeneric'><text>$escT</text><text>$escB</text></binding></visual></toast>\"); \
+         $escL = [System.Security.SecurityElement]::Escape('{launch_url}'); \
+         $xml.LoadXml(\"<toast activationType='protocol' launch='$escL'><visual><binding template='ToastGeneric'><text>$escT</text><text>$escB</text></binding></visual></toast>\"); \
          $toast = [Windows.UI.Notifications.ToastNotification]::new($xml); \
          [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{APP_AUMID}').Show($toast)"
     );
@@ -369,7 +406,30 @@ fn show_windows_toast(title: &str, body: &str) {
 }
 
 #[cfg(not(windows))]
-fn show_windows_toast(_title: &str, _body: &str) {}
+fn show_windows_toast(_title: &str, _body: &str, _account_id: &str, _uid: u32) {}
+
+fn parse_toast_launch_args(args: &[String]) -> Option<(String, u32)> {
+    for arg in args {
+        if !arg.starts_with("postbox://") {
+            continue;
+        }
+        if let Ok(u) = url::Url::parse(arg) {
+            let mut acct = None;
+            let mut uid = None;
+            for (k, v) in u.query_pairs() {
+                if k == "account" {
+                    acct = Some(v.into_owned());
+                } else if k == "uid" {
+                    uid = v.parse::<u32>().ok();
+                }
+            }
+            if let (Some(a), Some(id)) = (acct, uid) {
+                return Some((a, id));
+            }
+        }
+    }
+    None
+}
 
 async fn refresh_unread_badge(state: &AppState, app: &AppHandle) {
     let (unread, data_dir) = {
@@ -466,7 +526,9 @@ async fn fetch_and_cache_folder(
         } else {
             format!("新邮件 · {acct_name}")
         };
-        show_windows_toast(&title, subj);
+        let acct_id = payload.get("accountId").and_then(|v| v.as_str()).unwrap_or("");
+        let mail_uid = payload.get("uid").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+        show_windows_toast(&title, subj, acct_id, mail_uid);
         let _ = app.emit("new-mail-notify", payload);
     }
     if folder == "INBOX" {
@@ -938,6 +1000,73 @@ async fn mail_unified_inbox(state: State<'_, AppState>) -> Result<Vec<Value>, St
 }
 
 #[tauri::command]
+async fn mail_unified_sent(
+    state: State<'_, AppState>,
+    app: AppHandle,
+    refresh: Option<bool>,
+) -> Result<Vec<Value>, String> {
+    let force_refresh = refresh.unwrap_or(false);
+    let account_ids: Vec<String> = {
+        let g = state.inner.lock().await;
+        g.accounts.iter().map(|a| a.id.clone()).collect()
+    };
+    let mut to_fetch = Vec::new();
+    {
+        let g = state.inner.lock().await;
+        for id in &account_ids {
+            if force_refresh || !g.cache.contains_key(&(id.clone(), "Sent".into())) {
+                to_fetch.push(id.clone());
+            }
+        }
+    }
+    let futs = to_fetch.into_iter().map(|id| {
+        let s = AppState {
+            inner: state.inner.clone(),
+        };
+        let ap = app.clone();
+        async move {
+            let _ = tokio::time::timeout(
+                std::time::Duration::from_secs(12),
+                fetch_and_cache_folder(&s, &ap, &id, "Sent"),
+            )
+            .await;
+        }
+    });
+    futures::future::join_all(futs).await;
+
+    let g = state.inner.lock().await;
+    let mut all = Vec::new();
+    for acct in &g.accounts {
+        let status = g
+            .statuses
+            .get(&acct.id)
+            .map(|(s, _)| s.as_str())
+            .unwrap_or("offline");
+        if let Some(list) = g.cache.get(&(acct.id.clone(), "Sent".into())) {
+            for m in list {
+                let mut val = serde_json::to_value(m).unwrap_or(Value::Null);
+                if let Some(obj) = val.as_object_mut() {
+                    obj.insert("accountStatus".into(), json!(status));
+                }
+                all.push(val);
+            }
+        }
+    }
+    all.sort_by(|a, b| {
+        let da = a.get("date").and_then(|v| v.as_str()).unwrap_or("");
+        let db = b.get("date").and_then(|v| v.as_str()).unwrap_or("");
+        let ta = chrono::DateTime::parse_from_rfc3339(da).map(|dt| dt.timestamp());
+        let tb = chrono::DateTime::parse_from_rfc3339(db).map(|dt| dt.timestamp());
+        match (tb, ta) {
+            (Ok(tb_ts), Ok(ta_ts)) => tb_ts.cmp(&ta_ts).then_with(|| db.cmp(da)),
+            _ => db.cmp(da),
+        }
+    });
+    all.truncate(200);
+    Ok(all)
+}
+
+#[tauri::command]
 async fn mail_get(
     state: State<'_, AppState>,
     app: AppHandle,
@@ -1146,11 +1275,14 @@ async fn mail_send(
             g.store.save_accounts(&snap);
         }
     }
-    let _ = with_account_session(&state, &app, &account_id, |session, acct| {
-        let raw = raw_bytes.clone();
-        Box::pin(async move { append_sent_message(session, &acct.provider, &raw).await })
-    })
-    .await;
+    // Gmail / QQ / 网易 SMTP 服务器发信后会自动保存到「已发送」，仅自定义邮箱需要手动 APPEND，避免重复两份
+    if !matches!(account.provider.as_str(), "gmail" | "qq" | "netease") {
+        let _ = with_account_session(&state, &app, &account_id, |session, acct| {
+            let raw = raw_bytes.clone();
+            Box::pin(async move { append_sent_message(session, &acct.provider, &raw).await })
+        })
+        .await;
+    }
     Ok(result)
 }
 
@@ -1171,6 +1303,29 @@ fn mail_save_attachment(filename: String, base64: String) -> Value {
         Ok(()) => json!({ "saved": true, "path": path.to_string_lossy() }),
         Err(_) => json!({ "saved": false, "error": "save-failed" }),
     }
+}
+
+#[tauri::command]
+async fn mail_pick_attachments() -> Vec<Value> {
+    tokio::task::spawn_blocking(|| {
+        let Some(files) = rfd::FileDialog::new().pick_files() else {
+            return Vec::new();
+        };
+        files
+            .into_iter()
+            .filter_map(|p| {
+                let filename = p.file_name()?.to_string_lossy().to_string();
+                let size = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
+                Some(json!({
+                    "filename": filename,
+                    "path": p.to_string_lossy().to_string(),
+                    "size": size,
+                }))
+            })
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
 }
 
 #[tauri::command]
@@ -1235,6 +1390,11 @@ async fn update_install(state: State<'_, AppState>, app: AppHandle, download_url
     updater::download_and_apply_update(&app, &download_url, proxy.as_ref()).await?;
     app.exit(0);
     Ok(())
+}
+
+#[tauri::command]
+fn win_show(app: AppHandle) {
+    show_main_window(&app);
 }
 
 #[tauri::command]
@@ -1427,6 +1587,9 @@ pub fn run() {
             if args.iter().any(|a| a == "--preview-update") {
                 let _ = app.emit("preview-update", ());
             }
+            if let Some((account_id, uid)) = parse_toast_launch_args(&args) {
+                let _ = app.emit("notification-click", json!({ "accountId": account_id, "uid": uid }));
+            }
         }))
         .setup(|app| {
             let user_dir = resolve_user_data_dir(app.handle());
@@ -1543,6 +1706,7 @@ pub fn run() {
             oauth_google_start,
             mail_list,
             mail_unified_inbox,
+            mail_unified_sent,
             mail_get,
             mail_mark,
             mail_flag,
@@ -1551,6 +1715,7 @@ pub fn run() {
             mail_folders,
             mail_send,
             mail_save_attachment,
+            mail_pick_attachments,
             mail_open_external,
             drafts_list,
             drafts_save,
@@ -1562,6 +1727,7 @@ pub fn run() {
             app_version,
             update_check,
             update_install,
+            win_show,
             win_minimize,
             win_toggle_maximize,
             win_close,

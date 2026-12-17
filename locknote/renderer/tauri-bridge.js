@@ -19,6 +19,8 @@
     openDataDir: () => invoke('open_data_dir'),
     getPortableStatus: () => invoke('portable_status'),
     setPortableMode: (enable) => invoke('portable_set', { enable: Boolean(enable) }),
+    getAutoStart: () => invoke('autostart_get'),
+    setAutoStart: (enable) => invoke('autostart_set', { enable: Boolean(enable) }),
     onWindowHidden: (cb) => {
       if (window.__TAURI__ && window.__TAURI__.event && window.__TAURI__.event.listen) {
         return window.__TAURI__.event.listen('window-hidden', () => cb());

@@ -108,15 +108,15 @@ function createEntryNode(e, idx) {
 
   const meta = document.createElement('div');
   meta.className = 'entry-meta';
+  const time = document.createElement('span');
+  time.textContent = formatTime(e.createdAt);
+  meta.appendChild(time);
   const typeTag = document.createElement('span');
   typeTag.className = 'tag';
   typeTag.textContent = e.type === 'image'
     ? '图片' + (e.width ? ' ' + e.width + '×' + e.height : '') + (e.bytes ? ' · ' + (e.bytes / 1024).toFixed(0) + 'KB' : '')
     : '文本 ' + (e.text || '').length + ' 字';
   meta.appendChild(typeTag);
-  const time = document.createElement('span');
-  time.textContent = formatTime(e.createdAt);
-  meta.appendChild(time);
   body.appendChild(meta);
   row.appendChild(body);
 
@@ -674,6 +674,23 @@ function initSettingsAndKeyboard() {
     prefs = await api.setPrefs({ maxEntries: v });
     showToast('历史上限已改为 ' + v + ' 条');
   });
+  const autoStartEl = $('autoStartToggle');
+  if (autoStartEl && api.setAutoStart) {
+    autoStartEl.addEventListener('change', async () => {
+      const want = Boolean(autoStartEl.checked);
+      autoStartEl.disabled = true;
+      try {
+        const res = await api.setAutoStart(want);
+        autoStartEl.checked = Boolean(res);
+        showToast(res ? '已开启开机自动启动' : '已关闭开机自动启动');
+      } catch (ex) {
+        autoStartEl.checked = !want;
+        showToast('设置开机启动失败：' + (ex && ex.message ? ex.message : ex));
+      } finally {
+        autoStartEl.disabled = false;
+      }
+    });
+  }
 
   $('btnRestoreSysHistory').addEventListener('click', async () => {
     const r = await api.restoreSystemHistory();
@@ -784,6 +801,7 @@ function initSettingsAndKeyboard() {
         setAddPanelOpen(false);
         return;
       }
+      if (api.minimizeWindow) api.minimizeWindow();
       return;
     }
 
@@ -898,6 +916,16 @@ function initUpdater() {
       verBtn.disabled = false;
     }
   });
+
+  // 启动后延迟静默检查一次更新
+  if (api.checkUpdate) {
+    setTimeout(async () => {
+      try {
+        const info = await api.checkUpdate();
+        if (info && info.hasUpdate) showUpdateModal(info);
+      } catch (_) { /* 静默忽略启动检查失败 */ }
+    }, 2500);
+  }
 }
 
 /* ---------- 启动 & 推送 ---------- */
@@ -908,6 +936,9 @@ async function init() {
   hotkeyState = data.hotkeyState || hotkeyState;
   if (data.userDataDir) $('storagePath').textContent = data.userDataDir;
   $('maxEntries').value = String(prefs.maxEntries || 500);
+  if ($('autoStartToggle') && api.getAutoStart) {
+    try { $('autoStartToggle').checked = Boolean(await api.getAutoStart()); } catch (_) {}
+  }
   if (api.getVersion) {
     try {
       const ver = await api.getVersion();

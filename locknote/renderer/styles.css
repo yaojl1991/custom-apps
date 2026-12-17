@@ -388,15 +388,18 @@
   .trash-title{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .trash-sub{font-size:12px;color:var(--muted)}
   .trash-actions{display:flex;gap:8px;flex-shrink:0}
-  .privacy-modal{width:min(440px,calc(100vw - 32px))}
+  .privacy-modal{width:min(460px,calc(100vw - 32px))}
   .modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
   .modal-head h3{margin:0}
+  .settings-section-title{font-size:12px;font-weight:700;color:var(--muted);margin:16px 0 8px;letter-spacing:.02em}
+  .modal-head + .settings-section-title{margin-top:8px}
+  .settings-sub{margin:0 0 10px;font-size:13px;color:var(--muted)}
   .modal-close-x{
     width:32px;height:32px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;
     color:var(--muted);font-size:15px;cursor:pointer;flex-shrink:0;transition:background .15s,color .15s;
   }
   .modal-close-x:hover{background:var(--chip);color:var(--ink)}
-  .privacy-actions{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+  .privacy-actions{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
   .privacy-actions .btn{flex:1;min-width:140px;justify-content:center}
   .privacy-options{
     display:flex;flex-direction:column;gap:12px;
@@ -408,8 +411,40 @@
     background:var(--card);color:var(--ink);font:inherit;font-size:13px;outline:none;cursor:pointer;transition:background .15s;
   }
   .privacy-select:focus{background:var(--card-hover)}
+  .privacy-select:disabled{opacity:.6;cursor:not-allowed}
+  .ui-select{position:relative;flex-shrink:0;min-width:148px}
+  .ui-select-trigger{
+    width:100%;padding:6px 10px;border-radius:10px;border:1px solid var(--line);
+    background:var(--card);color:var(--ink);font:inherit;font-size:13px;
+    display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;
+    transition:background .15s,border-color .15s,box-shadow .15s;
+  }
+  .ui-select-trigger:hover:not(:disabled){background:var(--card-hover)}
+  .ui-select-trigger:focus-visible,.ui-select.open .ui-select-trigger{outline:none;border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+  .ui-select-trigger:disabled{opacity:.55;cursor:not-allowed}
+  .ui-select-value{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+  .ui-select-caret{flex-shrink:0;color:var(--muted);transition:transform .16s ease}
+  .ui-select.open .ui-select-caret{transform:rotate(180deg);color:var(--ink)}
+  .ui-select-menu{
+    position:fixed;z-index:260;display:none;padding:6px;max-height:240px;overflow-y:auto;
+    background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    box-shadow:0 12px 32px rgba(0,0,0,.22);
+  }
+  .ui-select-menu.open{display:flex;flex-direction:column;gap:2px}
+  .ui-select-option{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;
+    padding:8px 10px;border-radius:10px;font-size:13px;color:var(--ink);text-align:left;
+    cursor:pointer;transition:background .12s,color .12s;
+  }
+  .ui-select-option:hover{background:var(--chip)}
+  .ui-select-option.active{background:rgba(37,99,235,.12);color:#2563eb;font-weight:600}
+  [data-theme="dark"] .ui-select-option.active{background:rgba(59,130,246,.16);color:#60a5fa}
+  .ui-select-dot{width:6px;height:6px;border-radius:999px;background:currentColor;opacity:0;flex-shrink:0}
+  .ui-select-option.active .ui-select-dot{opacity:1}
   .privacy-check{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--ink);cursor:pointer;user-select:none}
   .privacy-check input{width:16px;height:16px;flex-shrink:0;accent-color:var(--accent);cursor:pointer}
+  .privacy-row.is-disabled,.privacy-check.is-disabled{opacity:.55;cursor:not-allowed}
+  .privacy-check.is-disabled input{cursor:not-allowed}
   .privacy-divider{height:1px;background:var(--line);margin:2px 0}
   .privacy-hint{font-size:12px;color:var(--muted);line-height:1.4;padding-left:24px;margin-top:-6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 

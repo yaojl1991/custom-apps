@@ -1,6 +1,6 @@
 /* LockNote i18n: zh / en language packs.
    Default follows the system language (navigator.language starting with "zh" -> Chinese,
-   otherwise English). The user can override in Privacy Settings; the choice is stored
+   otherwise English). The user can override in Settings; the choice is stored
    in prefs (same mechanism as the theme) and mirrored to localStorage for instant apply. */
 (function(){
   "use strict";
@@ -24,6 +24,9 @@
       openDataDirFailed: "打开数据目录失败",
       searchPlaceholder: "搜索文件名或内容",
       searchAria: "搜索文件",
+      settings: "设置",
+      settingsUnlocked: "设置（当前隐私目录已解锁）",
+      generalSettings: "常规设置",
       privacySettings: "隐私设置",
       privacySettingsUnlocked: "隐私设置（当前隐私目录已解锁）",
       folderPanelAria: "目录",
@@ -90,6 +93,12 @@
       lockOnHide: "最小化 / 隐藏到托盘时自动锁定",
       clearSearchOnLock: "锁定隐私时清空当前搜索词",
       portableMode: "便携模式（随程序保存在 LockNoteData）",
+      autoStartOption: "开机自动启动（启动后静默缩到托盘）",
+      closeActionLabel: "关闭窗口时",
+      closeActionAsk: "每次询问",
+      autoStartOn: "已开启开机自动启动",
+      autoStartOff: "已关闭开机自动启动",
+      autoStartFailed: "设置开机启动失败：{err}",
       currentDir: "当前目录：{dir}",
       ctxMenuAria: "右键菜单",
       makePrivateFolder: "设为隐私目录",
@@ -275,6 +284,9 @@
       openDataDirFailed: "Couldn't open the data folder",
       searchPlaceholder: "Search file names or content",
       searchAria: "Search files",
+      settings: "Settings",
+      settingsUnlocked: "Settings (private folders unlocked)",
+      generalSettings: "General",
       privacySettings: "Privacy Settings",
       privacySettingsUnlocked: "Privacy Settings (private folders unlocked)",
       folderPanelAria: "Folders",
@@ -341,6 +353,12 @@
       lockOnHide: "Auto-lock when minimized / hidden to tray",
       clearSearchOnLock: "Clear the current search when locking",
       portableMode: "Portable mode (store data in LockNoteData next to the app)",
+      autoStartOption: "Launch at Windows startup (minimized to tray)",
+      closeActionLabel: "When closing window",
+      closeActionAsk: "Ask every time",
+      autoStartOn: "Launch at startup enabled",
+      autoStartOff: "Launch at startup disabled",
+      autoStartFailed: "Failed to update startup setting: {err}",
       currentDir: "Current folder: {dir}",
       ctxMenuAria: "Context menu",
       makePrivateFolder: "Make Private Folder",

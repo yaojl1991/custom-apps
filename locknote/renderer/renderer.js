@@ -229,8 +229,8 @@
     if(!btn) return;
     btn.style.display = "inline-flex";
     var unlocked = hasLockedFolders() && privacyUnlocked;
-    btn.innerHTML = (unlocked ? I.unlock : I.lock) + "<span>" + t("privacySettings") + "</span>";
-    btn.title = unlocked ? t("privacySettingsUnlocked") : t("privacySettings");
+    btn.innerHTML = I.gear + "<span>" + t("settings") + "</span>";
+    btn.title = unlocked ? t("settingsUnlocked") : t("settings");
   }
   function resetIdleTimer(){
     clearTimeout(idleLockTimer);
@@ -2403,10 +2403,36 @@
     if(pwdBtn){
       pwdBtn.textContent = lockHash ? t("changePrivacyPassword") : t("setPrivacyPassword");
     }
-    if($("privacyIdleSelect")) $("privacyIdleSelect").value = String(privacyIdleMs);
-    if($("privacyLockOnHide")) $("privacyLockOnHide").checked = Boolean(privacyLockOnHide);
-    if($("privacyClearSearchOnLock")) $("privacyClearSearchOnLock").checked = Boolean(privacyClearSearchOnLock);
+    var privacyLocked = Boolean(lockHash && !privacyUnlocked);
+    var idleEl = $("privacyIdleSelect");
+    var lockHideEl = $("privacyLockOnHide");
+    var clearSearchEl = $("privacyClearSearchOnLock");
+    if(idleEl){
+      idleEl.value = String(privacyIdleMs);
+      idleEl.disabled = privacyLocked;
+      if(idleEl.parentElement) idleEl.parentElement.classList.toggle("is-disabled", privacyLocked);
+    }
+    if(lockHideEl){
+      lockHideEl.checked = Boolean(privacyLockOnHide);
+      lockHideEl.disabled = privacyLocked;
+      if(lockHideEl.parentElement) lockHideEl.parentElement.classList.toggle("is-disabled", privacyLocked);
+    }
+    if(clearSearchEl){
+      clearSearchEl.checked = Boolean(privacyClearSearchOnLock);
+      clearSearchEl.disabled = privacyLocked;
+      if(clearSearchEl.parentElement) clearSearchEl.parentElement.classList.toggle("is-disabled", privacyLocked);
+    }
+    if($("closeActionSelect")){
+      $("closeActionSelect").value = closeActionPref || "ask";
+      syncCustomSelect($("closeActionSelect"));
+    }
     refreshPortableStatus();
+    if($("autoStartToggle") && window.fileManager && window.fileManager.getAutoStart){
+      window.fileManager.getAutoStart().then(function(on){
+        if($("autoStartToggle")) $("autoStartToggle").checked = Boolean(on);
+      }).catch(function(){});
+    }
+    syncCustomSelect($("privacyIdleSelect"));
   }
   function refreshPortableStatus(){
     var toggle = $("portableModeToggle");
@@ -2422,19 +2448,118 @@
     }).catch(function(){});
   }
   function openPrivacyModal(){
-    if(lockHash && !privacyUnlocked){
-      requireUnlock(function(){
-        refreshPrivacyModal();
-        if($("privacyOverlay")) $("privacyOverlay").classList.add("open");
-      });
-      return;
-    }
     refreshPrivacyModal();
     if($("privacyOverlay")) $("privacyOverlay").classList.add("open");
   }
   function closePrivacyModal(){
+    closeCustomSelectMenus();
     if($("privacyOverlay")) $("privacyOverlay").classList.remove("open");
   }
+  var customSelectRegistry = [];
+  function closeCustomSelectMenus(exceptWrap){
+    customSelectRegistry.forEach(function(item){
+      if(item.wrap !== exceptWrap){
+        item.wrap.classList.remove("open");
+        item.menu.classList.remove("open");
+        item.trigger.setAttribute("aria-expanded", "false");
+      }
+    });
+  }
+  function syncCustomSelect(selectEl){
+    if(!selectEl) return;
+    var item = null;
+    for(var i=0;i<customSelectRegistry.length;i++){
+      if(customSelectRegistry[i].select === selectEl){ item = customSelectRegistry[i]; break; }
+    }
+    if(!item) return;
+    var opts = Array.prototype.slice.call(selectEl.options || []);
+    var cur = null;
+    for(var j=0;j<opts.length;j++){
+      if(opts[j].value === selectEl.value){ cur = opts[j]; break; }
+    }
+    if(!cur) cur = opts[0] || null;
+    item.valSpan.textContent = cur ? cur.textContent : "";
+    item.trigger.disabled = Boolean(selectEl.disabled);
+    item.menu.innerHTML = "";
+    opts.forEach(function(o){
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ui-select-option" + (o.value === selectEl.value ? " active" : "");
+      btn.setAttribute("role", "option");
+      btn.setAttribute("aria-selected", o.value === selectEl.value ? "true" : "false");
+      var label = document.createElement("span");
+      label.textContent = o.textContent;
+      var dot = document.createElement("span");
+      dot.className = "ui-select-dot";
+      dot.setAttribute("aria-hidden", "true");
+      btn.appendChild(label);
+      btn.appendChild(dot);
+      btn.addEventListener("click", function(){
+        if(selectEl.value !== o.value){
+          selectEl.value = o.value;
+          selectEl.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        syncCustomSelect(selectEl);
+        closeCustomSelectMenus();
+      });
+      item.menu.appendChild(btn);
+    });
+  }
+  function enhanceSelect(selectEl){
+    if(!selectEl || selectEl.dataset.enhanced === "1") return;
+    selectEl.dataset.enhanced = "1";
+    selectEl.style.display = "none";
+    var wrap = document.createElement("div");
+    wrap.className = "ui-select";
+    var trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "ui-select-trigger";
+    trigger.setAttribute("aria-haspopup", "listbox");
+    trigger.setAttribute("aria-expanded", "false");
+    var valSpan = document.createElement("span");
+    valSpan.className = "ui-select-value";
+    trigger.appendChild(valSpan);
+    trigger.insertAdjacentHTML("beforeend", '<svg class="ui-select-caret" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>');
+    var menu = document.createElement("div");
+    menu.className = "ui-select-menu";
+    menu.setAttribute("role", "listbox");
+    wrap.appendChild(trigger);
+    document.body.appendChild(menu);
+    selectEl.parentNode.insertBefore(wrap, selectEl.nextSibling);
+    var item = { select: selectEl, wrap: wrap, trigger: trigger, valSpan: valSpan, menu: menu };
+    customSelectRegistry.push(item);
+    trigger.addEventListener("click", function(ev){
+      ev.preventDefault();
+      ev.stopPropagation();
+      if(selectEl.disabled) return;
+      var willOpen = !wrap.classList.contains("open");
+      closeCustomSelectMenus(willOpen ? wrap : null);
+      if(!willOpen) return;
+      syncCustomSelect(selectEl);
+      var rect = trigger.getBoundingClientRect();
+      menu.style.minWidth = rect.width + "px";
+      menu.style.left = rect.left + "px";
+      menu.classList.add("open");
+      var menuH = Math.min(240, menu.scrollHeight || 180);
+      var spaceBelow = window.innerHeight - rect.bottom - 12;
+      var top = spaceBelow >= menuH || spaceBelow >= rect.top ? (rect.bottom + 6) : Math.max(12, rect.top - menuH - 6);
+      menu.style.top = top + "px";
+      wrap.classList.add("open");
+      trigger.setAttribute("aria-expanded", "true");
+    });
+    selectEl.addEventListener("change", function(){ syncCustomSelect(selectEl); });
+    if(typeof MutationObserver === "function"){
+      var mo = new MutationObserver(function(){ syncCustomSelect(selectEl); });
+      mo.observe(selectEl, { childList: true, subtree: true, characterData: true, attributes: true });
+    }
+    syncCustomSelect(selectEl);
+  }
+  document.addEventListener("click", function(ev){
+    if(!ev.target.closest(".ui-select") && !ev.target.closest(".ui-select-menu")) closeCustomSelectMenus();
+  });
+  window.addEventListener("resize", function(){ closeCustomSelectMenus(); });
+  enhanceSelect($("privacyIdleSelect"));
+  enhanceSelect($("closeActionSelect"));
   function savePrivacyPrefs(patch){
     if(window.fileManager && window.fileManager.setPrefs){
       window.fileManager.setPrefs(patch).catch(function(){});
@@ -2456,7 +2581,14 @@
       }
       return;
     }
-    if(ev.key === "Escape"){ ev.preventDefault(); closePrivacyModal(); }
+    if(ev.key === "Escape"){
+      ev.preventDefault();
+      if(customSelectRegistry.some(function(x){ return x.wrap.classList.contains("open"); })){
+        closeCustomSelectMenus();
+        return;
+      }
+      closePrivacyModal();
+    }
     });
   }
   if($("privacyLockToggleBtn")){
@@ -2509,6 +2641,33 @@
     $("privacyClearSearchOnLock").addEventListener("change", function(){
       privacyClearSearchOnLock = Boolean($("privacyClearSearchOnLock").checked);
       savePrivacyPrefs({ privacyClearSearchOnLock: privacyClearSearchOnLock });
+    });
+  }
+  if($("closeActionSelect")){
+    $("closeActionSelect").addEventListener("change", function(){
+      var val = $("closeActionSelect").value;
+      closeActionPref = (val === "tray" || val === "quit") ? val : null;
+      savePrivacyPrefs({ closeAction: closeActionPref || "ask" });
+    });
+  }
+  if($("autoStartToggle")){
+    $("autoStartToggle").addEventListener("change", function(){
+      var el = $("autoStartToggle");
+      var want = Boolean(el.checked);
+      if(!window.fileManager || !window.fileManager.setAutoStart){
+        el.checked = !want;
+        return;
+      }
+      el.disabled = true;
+      window.fileManager.setAutoStart(want).then(function(on){
+        el.disabled = false;
+        el.checked = Boolean(on);
+        toast(on ? t("autoStartOn") : t("autoStartOff"));
+      }).catch(function(err){
+        el.disabled = false;
+        el.checked = !want;
+        toast(t("autoStartFailed", { err: err && err.message ? err.message : String(err) }));
+      });
     });
   }
   if($("portableModeToggle")){

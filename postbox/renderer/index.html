@@ -62,6 +62,7 @@
           <button type="button" data-filter="all" aria-pressed="true"><span data-i18n="filterAll">全部</span><span class="f-count" id="filterCountAll"></span></button>
           <button type="button" data-filter="unread" aria-pressed="false"><span data-i18n="filterUnread">未读</span><span class="f-count" id="filterCountUnread"></span></button>
           <button type="button" data-filter="starred" aria-pressed="false"><span data-i18n="filterStarred">★ 星标</span><span class="f-count" id="filterCountStarred"></span></button>
+          <button type="button" data-filter="sent" aria-pressed="false"><span data-i18n="folderSent">已发送</span></button>
         </div>
         <div class="spacer"></div>
         <span class="sub" id="listSub"></span>
@@ -96,6 +97,10 @@
     </div>
     <div class="field"><label for="cSubject" data-i18n="subjectLabel">主题</label>
       <input id="cSubject" type="text" placeholder="邮件主题" data-i18n-placeholder="subjectPlaceholder" autocomplete="off">
+    </div>
+    <div class="compose-attach-bar">
+      <button class="btn compose-attach-btn" type="button" id="attachBtn">📎 <span data-i18n="addAttachBtn">添加附件</span></button>
+      <div class="compose-attach" id="composeAttachList" hidden></div>
     </div>
     <textarea id="cBody" placeholder="在这里写正文……" data-i18n-placeholder="bodyPlaceholder"></textarea>
     <div class="compose-foot">
@@ -158,6 +163,14 @@
     <label class="form-field" style="margin-top:16px;">
       <span data-i18n="autoPollInterval">自动收信间隔</span>
       <select id="syncGlobalInterval" aria-label="自动收信间隔" data-i18n-aria="autoPollInterval"></select>
+    </label>
+    <label class="form-field">
+      <span data-i18n="closeActionLabel">关闭窗口时</span>
+      <select id="syncCloseAction" aria-label="关闭窗口时" data-i18n-aria="closeActionLabel">
+        <option value="ask" data-i18n="closeActionAsk">每次询问</option>
+        <option value="tray" data-i18n="minimizeToTray">缩小到托盘</option>
+        <option value="quit" data-i18n="quitNow">直接退出</option>
+      </select>
     </label>
     <label class="form-field form-check" for="syncNotifyEnabled">
       <input type="checkbox" id="syncNotifyEnabled" />

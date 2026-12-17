@@ -30,12 +30,17 @@ let listFilter = 'all'; // all | unread | starred，叠加在当前视图上
 let query = '';
 let folderCache = new Map(); // accountId -> [{key,name}]
 // 账号文件夹默认清单与辅助函数（用于右键菜单及当前文件夹显示）
+const INBOX_ICON_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.2 9.5h3.2l1 1.8h3.2l1-1.8h3.2"/><path d="M3.2 3.2h9.6l1.4 6.3v3a1 1 0 0 1-1 1H2.8a1 1 0 0 1-1-1v-3l1.4-6.3z"/></svg>';
+const SENT_ICON_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2L7.2 8.8"/><path d="M14 2L9.6 14l-2.4-5.2L2 6.4 14 2z"/></svg>';
+const DRAFT_ICON_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.3 2.5a1.5 1.5 0 0 1 2.2 2.2L6 12.2l-3.2.8.8-3.2 7.7-7.3z"/></svg>';
+const TRASH_ICON_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.2h11M6 4.2V2.7a.7.7 0 0 1 .7-.7h2.6a.7.7 0 0 1 .7.7v1.5M4.2 4.2l.6 8.4a1.2 1.2 0 0 0 1.2 1.1h4a1.2 1.2 0 0 0 1.2-1.1l.6-8.4M6.6 6.8v4.2M9.4 6.8v4.2"/></svg>';
+
 function defaultFolders() {
   return [
-    { key: 'INBOX', name: t('folderInbox'), icon: '↓' },
-    { key: 'Sent', name: t('folderSent'), icon: '↑' },
-    { key: 'Drafts', name: t('folderDrafts'), icon: '✎' },
-    { key: 'Trash', name: t('folderTrash'), icon: '⌫' },
+    { key: 'INBOX', name: t('folderInbox'), icon: INBOX_ICON_SVG },
+    { key: 'Sent', name: t('folderSent'), icon: SENT_ICON_SVG },
+    { key: 'Drafts', name: t('folderDrafts'), icon: DRAFT_ICON_SVG },
+    { key: 'Trash', name: t('folderTrash'), icon: TRASH_ICON_SVG },
   ];
 }
 function getAccountFolders(accountId) {
@@ -300,7 +305,8 @@ function renderSide() {
     '<button type="button" class="nav-item' + (currentView.type === 'unified' && !query ? ' active' : '') + '" data-nav="unified">✉ ' + t('unifiedInbox') +
       (unread ? '<span class="cnt">' + unread + '</span>' : '') + '</button>' +
     '<button type="button" class="nav-item' + (currentView.type === 'starred' && !query ? ' active' : '') + '" data-nav="starred">' + t('starredMails') +
-      (starredCount ? '<span class="cnt dim">' + starredCount + '</span>' : '') + '</button>';
+      (starredCount ? '<span class="cnt dim">' + starredCount + '</span>' : '') + '</button>' +
+    '<button type="button" class="nav-item' + (currentView.type === 'sent' && !query ? ' active' : '') + '" data-nav="sent">' + SENT_ICON_SVG + '<span>' + t('folderSent') + '</span></button>';
 
   const box = $('accounts');
   box.innerHTML = accounts.map((a) => {
@@ -362,8 +368,11 @@ function renderList() {
   $('filterCountAll').textContent = baseList.length;
   $('filterCountUnread').textContent = baseUnread;
   $('filterCountStarred').textContent = baseStarred;
+  const isSentTab = currentView.type === 'sent' || (currentView.type === 'account' && currentFolderKey === 'Sent');
   document.querySelectorAll('[data-filter]').forEach((b) => {
-    b.setAttribute('aria-pressed', b.getAttribute('data-filter') === listFilter ? 'true' : 'false');
+    const f = b.getAttribute('data-filter');
+    const active = isSentTab ? f === 'sent' : f === listFilter;
+    b.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
   const unread = list.filter((m) => !m.seen).length;
   let sub;
@@ -411,7 +420,7 @@ function renderList() {
 }
 
 let loadListSeq = 0;
-async function loadList() {
+async function loadList(opts) {
   const seq = ++loadListSeq;
   const listLoadingTimer = setTimeout(() => {
     if (seq !== loadListSeq) return;
@@ -424,6 +433,9 @@ async function loadList() {
     } else if (currentView.type === 'starred') {
       const all = await api.unifiedInbox();
       baseList = all.filter((m) => m.flagged);
+      if (query) baseList = baseList.filter((m) => (m.subject + m.from).toLowerCase().includes(query.toLowerCase()));
+    } else if (currentView.type === 'sent') {
+      baseList = await api.unifiedSent(Boolean(opts && opts.refresh));
       if (query) baseList = baseList.filter((m) => (m.subject + m.from).toLowerCase().includes(query.toLowerCase()));
     } else {
       if (query) baseList = await api.searchMail(currentView.accountId, query, currentFolderKey);
@@ -467,6 +479,7 @@ async function loadList() {
 }
 
 function folderForMail(m) {
+  if (currentView.type === 'sent') return 'Sent';
   return currentView.type === 'account' ? currentFolderKey : 'INBOX';
 }
 
@@ -501,8 +514,6 @@ async function openMail(m) {
 }
 
 /* ---------- 右栏：读信 ---------- */
-const TRASH_ICON_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.2h11M6 4.2V2.7a.7.7 0 0 1 .7-.7h2.6a.7.7 0 0 1 .7.7v1.5M4.2 4.2l.6 8.4a1.2 1.2 0 0 0 1.2 1.1h4a1.2 1.2 0 0 0 1.2-1.1l.6-8.4M6.6 6.8v4.2M9.4 6.8v4.2"/></svg>';
-
 function renderRead() {
   const pane = $('readPane');
   const m = currentMail;
@@ -540,6 +551,7 @@ function renderRead() {
       '<div class="read-to"><span class="to-label">' + t('toFieldLabel') + '</span><span class="to-val">' + esc(m.to || '') + '</span></div>' +
       '<div class="when">' + esc(fmtDate(m.date)) + '</div>' +
     '</div>' +
+    (m.cc ? '<div class="read-meta-row read-cc-row" data-toggle-cc="1"><div class="read-to"><span class="to-label">' + t('ccFieldLabel') + '</span><span class="to-val" title="' + esc(m.cc) + '">' + esc(m.cc) + '</span><button type="button" class="cc-toggle" hidden>' + t('expandLabel') + '</button></div></div>' : '') +
     '<h1 class="read-subject">' + esc(m.subject) + '</h1>' +
     '<div class="body" id="mailBodyHost"></div>' +
     ((m.attachments || []).length
@@ -550,6 +562,14 @@ function renderRead() {
           '<span class="dl">' + t('downloadBtn') + '</span></button>').join('') + '</div>'
       : '') +
   '</div>';
+  const ccRowEl = pane.querySelector('.read-cc-row');
+  if (ccRowEl) {
+    const valEl = ccRowEl.querySelector('.to-val');
+    const togEl = ccRowEl.querySelector('.cc-toggle');
+    if (valEl && togEl && valEl.scrollWidth > valEl.clientWidth + 1) {
+      togEl.hidden = false;
+    }
+  }
   // 用 Shadow DOM 隔离 HTML 邮件自带的 <style>，防止其全局规则污染客户端标题栏和外层布局
   const bodyHost = $('mailBodyHost');
   if (bodyHost) {
@@ -583,8 +603,33 @@ function renderRead() {
 
 /* ---------- 写信 ---------- */
 const overlay = $('overlay');
+let composeAttachments = [];
+function formatBytes(n) {
+  if (!n || n < 1024) return (n || 0) + ' B';
+  if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB';
+  return (n / (1024 * 1024)).toFixed(1) + ' MB';
+}
+function renderComposeAttachments() {
+  const box = $('composeAttachList');
+  if (!box) return;
+  if (!composeAttachments.length) {
+    box.hidden = true;
+    box.innerHTML = '';
+    return;
+  }
+  box.hidden = false;
+  box.innerHTML = composeAttachments.map((a, idx) =>
+    '<span class="compose-attach-item">' +
+      '<span class="compose-attach-name" title="' + esc(a.path) + '">' + esc(a.filename) + '</span>' +
+      '<span class="compose-attach-size">' + formatBytes(a.size) + '</span>' +
+      '<button type="button" class="compose-attach-rm" data-rm-attach="' + idx + '" aria-label="' + esc(t('removeAttachAria')) + '">✕</button>' +
+    '</span>'
+  ).join('');
+}
 function openCompose(prefill) {
   $('composeMsg').textContent = '';
+  composeAttachments = [];
+  renderComposeAttachments();
   if (prefill) {
     $('composeTitle').textContent = prefill.title || t('composeTitle');
     if (prefill.accountId) $('cFrom').value = prefill.accountId;
@@ -886,16 +931,19 @@ $('sideNav').addEventListener('click', async (e) => {
   currentView = { type: btn.getAttribute('data-nav') };
   listFilter = 'all';
   query = ''; $('search').value = '';
-  currentMail = null; selectedKey = null;
+  baseList = [];
+  currentMail = null; selectedKey = null; selectedKeys.clear(); lastAnchorKey = null;
+  renderSide(); renderList(); renderRead();
   await loadList();
 });
-async function switchAccountFolder(acctId, folderKey) {
+async function switchAccountFolder(acctId, folderKey, nextFilter = 'all') {
   currentView = { type: 'account', accountId: acctId };
   currentFolderKey = folderKey || 'INBOX';
-  listFilter = 'all';
+  listFilter = nextFilter;
   query = ''; $('search').value = '';
-  currentMail = null; selectedKey = null;
-  renderSide();
+  baseList = [];
+  currentMail = null; selectedKey = null; selectedKeys.clear(); lastAnchorKey = null;
+  renderSide(); renderList(); renderRead();
   await loadList();
 }
 async function syncAccountNow(acctId) {
@@ -974,13 +1022,46 @@ $('list').addEventListener('click', async (e) => {
   }
 });
 $('batchDelBtn')?.addEventListener('click', () => deleteSelectedMails());
-document.querySelector('.filter-switch').addEventListener('click', (e) => {
+document.querySelector('.filter-switch').addEventListener('click', async (e) => {
   const btn = e.target.closest('[data-filter]');
   if (!btn) return;
-  listFilter = btn.getAttribute('data-filter');
+  const f = btn.getAttribute('data-filter');
+  if (f === 'sent') {
+    if (currentView.type === 'account') {
+      await switchAccountFolder(currentView.accountId, 'Sent');
+    } else {
+      currentView = { type: 'sent' };
+      listFilter = 'all';
+      query = ''; $('search').value = '';
+      baseList = []; currentMail = null; selectedKey = null; selectedKeys.clear(); lastAnchorKey = null;
+      renderSide(); renderList(); renderRead();
+      await loadList();
+    }
+    return;
+  }
+  if (currentView.type === 'sent') {
+    currentView = { type: 'unified' };
+    listFilter = f;
+    baseList = []; currentMail = null; selectedKey = null; selectedKeys.clear(); lastAnchorKey = null;
+    renderSide(); renderList(); renderRead();
+    await loadList();
+    return;
+  }
+  if (currentView.type === 'account' && currentFolderKey === 'Sent') {
+    await switchAccountFolder(currentView.accountId, 'INBOX', f);
+    return;
+  }
+  listFilter = f;
   renderList();
 });
 $('readPane').addEventListener('click', async (e) => {
+  const ccRow = e.target.closest('[data-toggle-cc]');
+  if (ccRow) {
+    const exp = ccRow.classList.toggle('expanded');
+    const tog = ccRow.querySelector('.cc-toggle');
+    if (tog) tog.textContent = exp ? t('collapseLabel') : t('expandLabel');
+    return;
+  }
   const fileBtn = e.target.closest('[data-file]');
   if (fileBtn) {
     const r = await withLoading(t('savingAttachment'), () => api.saveAttachment(fileBtn.getAttribute('data-file'), fileBtn.getAttribute('data-file-b64')));
@@ -1011,8 +1092,21 @@ async function executeMailAction(act, m) {
       }
     }
     if (act === 'reply') {
-      const from = (detail.from || '').match(/[\w.+-]+@[\w-]+\.[\w.]+/);
-      openCompose({ title: t('replyTitle'), accountId: detail.accountId, to: from ? from[0] : '', subject: 'Re: ' + detail.subject, body: '\n\n---- ' + t('replyTitle') + ' ----\n' + (detail.text || '') });
+      const fromMatch = (detail.from || '').match(/[\w.+-]+@[\w-]+\.[\w.]+/);
+      const replyTo = fromMatch ? fromMatch[0] : '';
+      const selfEmail = ((accountOf(detail.accountId) || {}).email || '').toLowerCase();
+      const ccList = (detail.cc || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s) => {
+          if (!s) return false;
+          const mAddr = s.match(/[\w.+-]+@[\w-]+\.[\w.]+/);
+          const addr = mAddr ? mAddr[0].toLowerCase() : s.toLowerCase();
+          return addr !== selfEmail && addr !== replyTo.toLowerCase();
+        })
+        .join(', ');
+      const subj = /^Re:\s*/i.test(detail.subject || '') ? detail.subject : 'Re: ' + (detail.subject || '');
+      openCompose({ title: t('replyTitle'), accountId: detail.accountId, to: replyTo, cc: ccList, subject: subj, body: '\n\n---- ' + t('replyTitle') + ' ----\n' + (detail.text || '') });
     } else {
       openCompose({ title: t('forwardTitle'), accountId: detail.accountId, to: '', subject: 'Fw: ' + detail.subject, body: t('forwardHeader', { from: detail.from, subject: detail.subject, body: detail.text || '' }) });
     }
@@ -1090,8 +1184,12 @@ $('refreshBtn').addEventListener('click', async () => {
   btn.classList.add('busy');
   try {
     await withLoading(t('syncingAll'), async () => {
-      await api.startAll(); // 各账号重新拉取 INBOX（一个失败不影响其他）
-      await loadList();
+      if (currentView.type === 'sent') {
+        await loadList({ refresh: true });
+      } else {
+        await api.startAll(); // 各账号重新拉取 INBOX（一个失败不影响其他）
+        await loadList();
+      }
     });
     toast(t('syncedAllToast'));
   } catch (e) { toast(t('syncAllFailed', { error: e.message || e })); }
@@ -1234,12 +1332,38 @@ $('composeForm').addEventListener('submit', async (e) => {
   $('composeMsg').textContent = t('sending');
   try {
     await withLoading(t('sendingLoading'), async () => {
-      await api.sendMail(accountId, { to: $('cTo').value, cc: $('cCc').value, subject: $('cSubject').value, text: $('cBody').value });
+      await api.sendMail(accountId, {
+        to: $('cTo').value,
+        cc: $('cCc').value,
+        subject: $('cSubject').value,
+        text: $('cBody').value,
+        attachments: composeAttachments.map(({ filename, path }) => ({ filename, path })),
+      });
       $('composeMsg').textContent = t('sentMsg');
       setTimeout(closeCompose, 600);
-      await loadList();
+      await loadList({ refresh: currentView.type === 'sent' });
     });
   } catch (ex) { $('composeMsg').textContent = t('sendFailed', { error: ex.message || ex }); }
+});
+$('attachBtn')?.addEventListener('click', async () => {
+  if (!api.pickAttachments) return;
+  const picked = await api.pickAttachments();
+  if (!Array.isArray(picked) || !picked.length) return;
+  for (const item of picked) {
+    if (item && item.path && !composeAttachments.some((x) => x.path === item.path)) {
+      composeAttachments.push(item);
+    }
+  }
+  renderComposeAttachments();
+});
+$('composeAttachList')?.addEventListener('click', (e) => {
+  const rm = e.target.closest('[data-rm-attach]');
+  if (!rm) return;
+  const idx = Number(rm.getAttribute('data-rm-attach'));
+  if (!Number.isNaN(idx)) {
+    composeAttachments.splice(idx, 1);
+    renderComposeAttachments();
+  }
 });
 $('draftBtn').addEventListener('click', async () => {
   await withLoading(t('savingDraft'), () => api.saveDraft({ accountId: $('cFrom').value, to: $('cTo').value, cc: $('cCc').value, subject: $('cSubject').value, body: $('cBody').value }));
@@ -1340,7 +1464,103 @@ $('manageBody').addEventListener('submit', async (e) => {
   } catch (ex) { err.textContent = t('saveFailed', { error: ex.message || ex }); }
 });
 function closeCloseModal() { const el = $('closeOverlay'); if (el) el.classList.remove('open'); }
-function closeSyncSettingsModal() { const el = $('syncSettingsOverlay'); if (el) el.classList.remove('open'); }
+function closeSyncSettingsModal() { closeCustomSelectMenus(); const el = $('syncSettingsOverlay'); if (el) el.classList.remove('open'); }
+
+const customSelectRegistry = [];
+function closeCustomSelectMenus(exceptWrap) {
+  customSelectRegistry.forEach((item) => {
+    if (item.wrap !== exceptWrap) {
+      item.wrap.classList.remove('open');
+      item.menu.classList.remove('open');
+      item.trigger.setAttribute('aria-expanded', 'false');
+    }
+  });
+}
+function syncCustomSelect(selectEl) {
+  const item = customSelectRegistry.find((x) => x.select === selectEl);
+  if (!item) return;
+  const { trigger, valSpan, menu } = item;
+  const opts = Array.from(selectEl.options || []);
+  const cur = opts.find((o) => o.value === selectEl.value) || opts[0];
+  valSpan.textContent = cur ? cur.textContent : '';
+  trigger.disabled = Boolean(selectEl.disabled);
+  menu.innerHTML = '';
+  opts.forEach((o) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ui-select-option' + (o.value === selectEl.value ? ' active' : '');
+    btn.setAttribute('role', 'option');
+    btn.setAttribute('aria-selected', o.value === selectEl.value ? 'true' : 'false');
+    const label = document.createElement('span');
+    label.textContent = o.textContent;
+    const dot = document.createElement('span');
+    dot.className = 'ui-select-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    btn.appendChild(label);
+    btn.appendChild(dot);
+    btn.addEventListener('click', () => {
+      if (selectEl.value !== o.value) {
+        selectEl.value = o.value;
+        selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      syncCustomSelect(selectEl);
+      closeCustomSelectMenus();
+    });
+    menu.appendChild(btn);
+  });
+}
+function enhanceSelect(selectEl) {
+  if (!selectEl || selectEl.dataset.enhanced === '1') return;
+  selectEl.dataset.enhanced = '1';
+  selectEl.style.display = 'none';
+  const wrap = document.createElement('div');
+  wrap.className = 'ui-select';
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'ui-select-trigger';
+  trigger.setAttribute('aria-haspopup', 'listbox');
+  trigger.setAttribute('aria-expanded', 'false');
+  const valSpan = document.createElement('span');
+  valSpan.className = 'ui-select-value';
+  trigger.appendChild(valSpan);
+  trigger.insertAdjacentHTML('beforeend', '<svg class="ui-select-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>');
+  const menu = document.createElement('div');
+  menu.className = 'ui-select-menu';
+  menu.setAttribute('role', 'listbox');
+  wrap.appendChild(trigger);
+  document.body.appendChild(menu);
+  selectEl.parentNode.insertBefore(wrap, selectEl.nextSibling);
+  const item = { select: selectEl, wrap, trigger, valSpan, menu };
+  customSelectRegistry.push(item);
+  trigger.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (selectEl.disabled) return;
+    const willOpen = !wrap.classList.contains('open');
+    closeCustomSelectMenus(willOpen ? wrap : null);
+    if (!willOpen) return;
+    syncCustomSelect(selectEl);
+    const rect = trigger.getBoundingClientRect();
+    menu.style.width = rect.width + 'px';
+    menu.style.left = rect.left + 'px';
+    menu.classList.add('open');
+    const menuH = Math.min(248, menu.scrollHeight || 200);
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    const top = spaceBelow >= menuH || spaceBelow >= rect.top ? (rect.bottom + 6) : Math.max(12, rect.top - menuH - 6);
+    menu.style.top = top + 'px';
+    wrap.classList.add('open');
+    trigger.setAttribute('aria-expanded', 'true');
+  });
+  selectEl.addEventListener('change', () => syncCustomSelect(selectEl));
+  const mo = new MutationObserver(() => syncCustomSelect(selectEl));
+  mo.observe(selectEl, { childList: true, subtree: true, characterData: true, attributes: true });
+  syncCustomSelect(selectEl);
+}
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.ui-select') && !e.target.closest('.ui-select-menu')) closeCustomSelectMenus();
+});
+window.addEventListener('resize', () => closeCustomSelectMenus());
+enhanceSelect($('syncGlobalInterval'));
+enhanceSelect($('syncCloseAction'));
 async function openSyncSettingsModal() {
   const sel = $('syncGlobalInterval');
   if (sel) {
@@ -1348,6 +1568,12 @@ async function openSyncSettingsModal() {
       ? prefs.defaultPollMinutes
       : intervalMinutes((accounts[0] && accounts[0].pollSeconds) ?? 300);
     sel.innerHTML = intervalOptionsHtml(defMin);
+    syncCustomSelect(sel);
+  }
+  const closeSel = $('syncCloseAction');
+  if (closeSel) {
+    closeSel.value = closeActionPref || 'ask';
+    syncCustomSelect(closeSel);
   }
   const notifyEl = $('syncNotifyEnabled');
   if (notifyEl) notifyEl.checked = notificationsOn();
@@ -1369,6 +1595,8 @@ if ($('syncSettingsSave')) {
     const sel = $('syncGlobalInterval');
     const minutes = Number(sel ? sel.value : 5);
     const pollSeconds = minutes * 60;
+    const closeSel = $('syncCloseAction');
+    const closeActionVal = closeSel ? closeSel.value : null;
     const notifyEl = $('syncNotifyEnabled');
     const notifyEnabled = notifyEl ? Boolean(notifyEl.checked) : notificationsOn();
     const autoEl = $('syncAutoStart');
@@ -1376,7 +1604,12 @@ if ($('syncSettingsSave')) {
     try {
       await withLoading(t('applyingSyncSettings'), async () => {
         prefs.defaultPollMinutes = minutes;
-        await api.setPrefs({ defaultPollMinutes: minutes }).catch(() => {});
+        const prefsPatch = { defaultPollMinutes: minutes };
+        if (closeActionVal) {
+          closeActionPref = (closeActionVal === 'tray' || closeActionVal === 'quit') ? closeActionVal : null;
+          prefsPatch.closeAction = closeActionPref || 'ask';
+        }
+        await api.setPrefs(prefsPatch).catch(() => {});
         if (notifyEnabled !== notificationsOn()) {
           await setNotifications(notifyEnabled, true);
         }
@@ -1394,7 +1627,10 @@ if ($('syncSettingsSave')) {
   });
 }
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { closeCompose(); closeManageAccounts(); closeCloseModal(); closeSyncSettingsModal(); }
+  if (e.key === 'Escape') {
+    if (customSelectRegistry.some((x) => x.wrap.classList.contains('open'))) { closeCustomSelectMenus(); return; }
+    closeCompose(); closeManageAccounts(); closeCloseModal(); closeSyncSettingsModal();
+  }
 });
 
 /* 拖拽排序：HTML5 拖放 + Alt+↑/↓ 键盘 */
@@ -1471,6 +1707,7 @@ if (api.onNewMailNotify) {
         try {
           const n = new Notification(title, { body });
           n.onclick = () => {
+            if (api.showWindow) api.showWindow().catch(() => {});
             window.focus();
             currentView = { type: 'unified' };
             currentFolderKey = 'INBOX';

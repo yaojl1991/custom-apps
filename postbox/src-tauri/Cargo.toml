@@ -1,6 +1,6 @@
 [package]
 name = "mail-client"
-version = "0.0.3"
+version = "0.0.4"
 description = "多账号桌面邮件客户端（Gmail / QQ 邮箱 / 网易 163/126）"
 edition = "2021"
 
